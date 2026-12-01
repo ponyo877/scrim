@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <strong>Game server hosting on plain Docker hosts, compatible with Agones.</strong><br>
+  <strong>Game server hosting on plain Docker hosts, compatible with Agones v1.62.0.</strong><br>
   One binary hosts, scales and allocates dedicated game servers, with the SDKs,<br>
   manifests and Allocation API of Agones. There is no cluster to operate.
 </p>
@@ -244,9 +244,11 @@ agent through a unix socket, so the host's own firewall is not in the way.
 
 ## Compatibility with Agones
 
-Compatibility is pinned to **Agones v1.62.0**. scrim uses the Agones
-API types and their own defaulting and validation as a Go module, so a
-manifest means here what it means there. scrim moves to each new release of
+Compatibility is pinned to **Agones v1.62.0**, with its feature gates at
+their defaults. scrim takes on its Stable and Beta features, apart from
+those the table below leaves out, and none of those that are Alpha or Dev.
+scrim uses the Agones API types and their own defaulting and validation as
+a Go module, so a manifest means here what it means there. scrim moves to each new release of
 Agones before the one after it comes out
 ([how](docs/agones.md#following-new-releases-of-agones)).
 
