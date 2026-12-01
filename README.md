@@ -248,8 +248,8 @@ Compatibility is pinned to **Agones v1.62.0**, with its feature gates at
 their defaults. scrim takes on its Stable and Beta features, apart from
 those the table below leaves out, and none of those that are Alpha or Dev.
 scrim uses the Agones API types and their own defaulting and validation as
-a Go module, so a manifest means here what it means there. scrim moves to each new release of
-Agones before the one after it comes out
+a Go module, so a manifest means here what it means there. scrim moves to
+each new release of Agones before the one after it comes out
 ([how](docs/agones.md#following-new-releases-of-agones)).
 
 | Works as in Agones | Left out on purpose |
