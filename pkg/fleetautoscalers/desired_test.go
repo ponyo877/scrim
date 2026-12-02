@@ -57,9 +57,9 @@ func TestDesiredNeedsAPolicyItKnowsAndAFleet(t *testing.T) {
 	}
 }
 
-// Upstream's validation accepts these policies and its controller then
-// panics on them. Here they are errors.
-func TestPoliciesThatPassUpstreamValidationButCannotBeApplied(t *testing.T) {
+// These policies pass validation, but there is nothing in them to apply.
+// Each is an error.
+func TestPoliciesThatPassValidationButCannotBeApplied(t *testing.T) {
 	require.NoError(t, agones.Setup())
 	always := between("", "")
 	tests := map[string]struct {
@@ -84,7 +84,7 @@ func TestPoliciesThatPassUpstreamValidationButCannotBeApplied(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			require.Empty(t, tc.policy.ValidatePolicy(field.NewPath("spec", "policy")), "upstream should accept it")
+			require.Empty(t, tc.policy.ValidatePolicy(field.NewPath("spec", "policy")), "validation should accept it")
 
 			_, _, _, err := Desired(tc.policy, fleetOf(), nil, nil, noon, neverCalled(t))
 

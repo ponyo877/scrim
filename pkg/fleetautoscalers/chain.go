@@ -9,9 +9,10 @@ import (
 
 // chain takes the answer of the first entry that has one. An entry that
 // fails, or a Schedule that is not active, passes the turn to the next. When
-// no entry is left, the error is that of the last one.
+// no entry is left, the error is that of the last one, and a chain without
+// entries is an error of its own.
 //
-// Upstream: applyChainPolicy. It panics on a chain without entries.
+// Upstream: applyChainPolicy.
 func (p pass) chain(entries autoscalingv1.ChainPolicy) (int32, bool, autoscalingv1.FleetAutoscalerPolicyType, error) {
 	err := errors.New("chain policy has no entries")
 	for _, entry := range entries {
