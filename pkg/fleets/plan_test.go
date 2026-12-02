@@ -171,7 +171,6 @@ func TestPlanGivesUpOnAFleetThatAdmissionWouldRefuse(t *testing.T) {
 			spoil:   func(f *agonesv1.Fleet) { rollingBy(f, "25%", "some") },
 			wantErr: "parsing maxUnavailable: invalid value for IntOrString",
 		},
-		// Upstream panics here.
 		"a rolling update without any settings": {
 			spoil:   func(f *agonesv1.Fleet) { f.Spec.Strategy.RollingUpdate = nil },
 			wantErr: "parsing maxSurge: nil value for IntOrString",

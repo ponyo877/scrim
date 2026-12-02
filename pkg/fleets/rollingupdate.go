@@ -189,7 +189,7 @@ func maxUnavailable(fleet *agonesv1.Fleet) (int32, error) {
 }
 
 // rolling returns the Fleet's rolling update settings, empty when it has
-// none. Admission fills them in, but upstream panics on a Fleet without.
+// none, as a Fleet that did not go through admission may.
 func rolling(fleet *agonesv1.Fleet) appsv1.RollingUpdateDeployment {
 	if fleet.Spec.Strategy.RollingUpdate == nil {
 		return appsv1.RollingUpdateDeployment{}
