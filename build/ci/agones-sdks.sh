@@ -10,7 +10,8 @@
 # sidecar and the agent to the control plane. So this checks what came of
 # them, in the GameServer that the control plane keeps:
 #
-#   - it was Ready, then Allocated, then Shutdown, and never Unhealthy;
+#   - it asked for Ready, then was Allocated, then Shutdown, and was
+#     never Unhealthy;
 #   - it has a label and an annotation from the client, with the values
 #     Agones checks for: the time it was created, and its UID.
 #
@@ -156,15 +157,20 @@ wait_for 120 started
 wait_for 300 over
 
 # The GameServer as every change left it, in order. Each state in $states
-# has a space after it, and only Ready needs one before it as well, to tell
-# it from RequestReady.
+# has a space after it.
+#
+# "Ready " is there for RequestReady as well as for Ready. The SDK asks for
+# RequestReady, and the controller makes it Ready a moment later. A client
+# that reserves right after Ready, as the REST client does, may get there
+# first, and the GameServer goes from RequestReady to Reserved. Agones moves
+# it the same way: its SDK server sets Reserved without waiting for Ready.
 jq -c --arg name "$name" 'select(.object.metadata.name == $name) | .object' changes.jsonl > gameserver.jsonl
 states=$(jq -r '.status.state' gameserver.jsonl | uniq | tr '\n' ' ')
 echo "$name went through: $states"
 case " $states" in
 *" Unhealthy "* | *" Error "*) echo "the GameServer failed" >&2 && exit 1 ;;
-*" Ready "*"Allocated "*"Shutdown "*) ;;
-*) echo "the GameServer was not Ready, then Allocated, then Shutdown" >&2 && exit 1 ;;
+*"Ready "*"Allocated "*"Shutdown "*) ;;
+*) echo "the GameServer did not ask for Ready, then get Allocated, then Shutdown" >&2 && exit 1 ;;
 esac
 
 # What the client set, with the values that Agones checks for. The SDK
