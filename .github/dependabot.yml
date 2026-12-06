@@ -44,6 +44,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Agones builds its Python SDK with the python3 of Debian trixie, 3.13.
+      # On a newer Python, pip finds no built grpcio, and the slim image has
+      # no compiler to build one.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: npm
     directory: /formal/quint
