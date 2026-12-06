@@ -14,7 +14,7 @@ require (
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	k8s.io/api v0.35.10
-	k8s.io/apimachinery v0.35.10
+	k8s.io/apimachinery v0.35.11
 	modernc.org/sqlite v1.63.0
 	pgregory.net/rapid v1.3.0
 	sigs.k8s.io/yaml v1.6.0
