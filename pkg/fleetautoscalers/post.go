@@ -11,6 +11,7 @@ import (
 	"time"
 
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	"k8s.io/apimachinery/pkg/util/uuid"
 )
 
@@ -22,7 +23,7 @@ const webhookTimeout = 15 * time.Second
 // with a side effect.
 //
 // Upstream: the HTTP half of applyWebhookPolicy in fleetautoscalers.go.
-func Post(config *autoscalingv1.URLConfiguration, review *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
+func Post(config *pluginsv1.URLConfiguration, review *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
 	if config == nil || config.URL == nil {
 		return nil, errors.New("the webhook policy has no url")
 	}

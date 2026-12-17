@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"agones.dev/agones/pkg/sdk"
-	sdkbeta "agones.dev/agones/pkg/sdk/beta"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
@@ -21,8 +20,8 @@ type acceptanceVector struct {
 	Accepted    bool   `json:"accepted"`
 }
 
-func (v acceptanceVector) request() *sdkbeta.CounterUpdateRequest {
-	in := &sdkbeta.CounterUpdateRequest{Name: "rooms", CountDiff: v.Diff}
+func (v acceptanceVector) request() *sdk.CounterUpdateRequest {
+	in := &sdk.CounterUpdateRequest{Name: "rooms", CountDiff: v.Diff}
 	if v.SetCapacity != nil {
 		in.Capacity = wrapperspb.Int64(*v.SetCapacity)
 	}

@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"agones.dev/agones/pkg/sdk"
-	sdkbeta "agones.dev/agones/pkg/sdk/beta"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
@@ -17,7 +16,9 @@ import (
 // Upstream: defaultMaxListItems in cmd/sdk-server/main.go.
 const maxListCapacity = 1000
 
-// beta is the beta SDK service: Counters and Lists.
+// The Counter and List calls of the stable SDK service. Before Agones 1.63
+// they were in the beta service only, which now hands them on to these
+// (beta.go).
 //
 // A request is judged against the view. If it is accepted, the change is
 // made in the view at once and queued for the agent, so the answer and every
@@ -26,14 +27,10 @@ const maxListCapacity = 1000
 //
 // A refusal is a plain error with upstream's wording. Clients therefore get
 // codes.Unknown and not the codes the proto promises, as they do upstream.
-type beta struct {
-	sdkbeta.UnimplementedSDKServer
-	server *Server
-}
 
 // GetCounter returns a Counter.
-func (b beta) GetCounter(ctx context.Context, in *sdkbeta.GetCounterRequest) (*sdkbeta.Counter, error) {
-	view, err := b.server.get(ctx)
+func (s *Server) GetCounter(ctx context.Context, in *sdk.GetCounterRequest) (*sdk.Counter, error) {
+	view, err := s.get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -42,9 +39,9 @@ func (b beta) GetCounter(ctx context.Context, in *sdkbeta.GetCounterRequest) (*s
 
 // UpdateCounter sets a Counter's capacity, sets its count, moves its count,
 // or any of these together, and returns the Counter as changed.
-func (b beta) UpdateCounter(ctx context.Context, in *sdkbeta.UpdateCounterRequest) (*sdkbeta.Counter, error) {
+func (s *Server) UpdateCounter(ctx context.Context, in *sdk.UpdateCounterRequest) (*sdk.Counter, error) {
 	update := in.GetCounterUpdateRequest()
-	changed, err := b.server.change(ctx, func(view *sdk.GameServer) (*sidecarv1.TellRequest, error) {
+	changed, err := s.change(ctx, func(view *sdk.GameServer) (*sidecarv1.TellRequest, error) {
 		return counterChange(view, update)
 	})
 	if err != nil {
@@ -54,8 +51,8 @@ func (b beta) UpdateCounter(ctx context.Context, in *sdkbeta.UpdateCounterReques
 }
 
 // GetList returns a List.
-func (b beta) GetList(ctx context.Context, in *sdkbeta.GetListRequest) (*sdkbeta.List, error) {
-	view, err := b.server.get(ctx)
+func (s *Server) GetList(ctx context.Context, in *sdk.GetListRequest) (*sdk.List, error) {
+	view, err := s.get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -65,19 +62,19 @@ func (b beta) GetList(ctx context.Context, in *sdkbeta.GetListRequest) (*sdkbeta
 // UpdateList sets a List's capacity, replaces its values, or both: whatever
 // the field mask names. Like upstream it answers with an empty List, not
 // with the updated one the proto promises.
-func (b beta) UpdateList(ctx context.Context, in *sdkbeta.UpdateListRequest) (*sdkbeta.List, error) {
-	_, err := b.server.change(ctx, func(view *sdk.GameServer) (*sidecarv1.TellRequest, error) {
+func (s *Server) UpdateList(ctx context.Context, in *sdk.UpdateListRequest) (*sdk.List, error) {
+	_, err := s.change(ctx, func(view *sdk.GameServer) (*sidecarv1.TellRequest, error) {
 		return listChange(view, in)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &sdkbeta.List{}, nil
+	return &sdk.List{}, nil
 }
 
 // AddListValue appends a value to a List and returns the List as changed.
-func (b beta) AddListValue(ctx context.Context, in *sdkbeta.AddListValueRequest) (*sdkbeta.List, error) {
-	changed, err := b.server.change(ctx, func(view *sdk.GameServer) (*sidecarv1.TellRequest, error) {
+func (s *Server) AddListValue(ctx context.Context, in *sdk.AddListValueRequest) (*sdk.List, error) {
+	changed, err := s.change(ctx, func(view *sdk.GameServer) (*sidecarv1.TellRequest, error) {
 		return listAddition(view, in.GetName(), in.GetValue())
 	})
 	if err != nil {
@@ -87,8 +84,8 @@ func (b beta) AddListValue(ctx context.Context, in *sdkbeta.AddListValueRequest)
 }
 
 // RemoveListValue removes a value from a List and returns the List as changed.
-func (b beta) RemoveListValue(ctx context.Context, in *sdkbeta.RemoveListValueRequest) (*sdkbeta.List, error) {
-	changed, err := b.server.change(ctx, func(view *sdk.GameServer) (*sidecarv1.TellRequest, error) {
+func (s *Server) RemoveListValue(ctx context.Context, in *sdk.RemoveListValueRequest) (*sdk.List, error) {
+	changed, err := s.change(ctx, func(view *sdk.GameServer) (*sidecarv1.TellRequest, error) {
 		return listRemoval(view, in.GetName(), in.GetValue())
 	})
 	if err != nil {
@@ -99,7 +96,7 @@ func (b beta) RemoveListValue(ctx context.Context, in *sdkbeta.RemoveListValueRe
 
 // counterChange judges an UpdateCounter request.
 // Upstream: UpdateCounter in pkg/sdkserver/sdkserver.go.
-func counterChange(view *sdk.GameServer, in *sdkbeta.CounterUpdateRequest) (*sidecarv1.TellRequest, error) {
+func counterChange(view *sdk.GameServer, in *sdk.CounterUpdateRequest) (*sidecarv1.TellRequest, error) {
 	if in == nil {
 		return nil, fmt.Errorf("invalid argument. CounterUpdateRequest: %v cannot be nil", in)
 	}
@@ -124,7 +121,7 @@ func counterChange(view *sdk.GameServer, in *sdkbeta.CounterUpdateRequest) (*sid
 // checkCounter refuses a request that would leave the Counter out of range.
 // A request may set the capacity, set the count and move the count all at
 // once; each step is checked against the ones before it.
-func checkCounter(counter *sdk.GameServer_Status_CounterStatus, in *sdkbeta.CounterUpdateRequest) error {
+func checkCounter(counter *sdk.GameServer_Status_CounterStatus, in *sdk.CounterUpdateRequest) error {
 	capacity, count := counter.GetCapacity(), counter.GetCount()
 	if in.GetCapacity() != nil {
 		capacity = in.GetCapacity().GetValue()
@@ -155,7 +152,7 @@ func checkCount(count, capacity int64) error {
 // listChange judges an UpdateList request. The capacity in the request must
 // be in range even when the mask leaves the capacity alone.
 // Upstream: UpdateList in pkg/sdkserver/sdkserver.go.
-func listChange(view *sdk.GameServer, in *sdkbeta.UpdateListRequest) (*sidecarv1.TellRequest, error) {
+func listChange(view *sdk.GameServer, in *sdk.UpdateListRequest) (*sidecarv1.TellRequest, error) {
 	list, mask := in.GetList(), in.GetUpdateMask()
 	if list == nil || mask == nil {
 		return nil, fmt.Errorf("invalid argument. List: %v and UpdateMask %v cannot be nil", list, mask)
@@ -251,19 +248,19 @@ func listIn(view *sdk.GameServer, name string) (*sdk.GameServer_Status_ListStatu
 }
 
 // counterOf returns a Counter in the shape the SDK hands out.
-func counterOf(view *sdk.GameServer, name string) (*sdkbeta.Counter, error) {
+func counterOf(view *sdk.GameServer, name string) (*sdk.Counter, error) {
 	counter, err := counterIn(view, name)
 	if err != nil {
 		return nil, err
 	}
-	return &sdkbeta.Counter{Name: name, Count: counter.GetCount(), Capacity: counter.GetCapacity()}, nil
+	return &sdk.Counter{Name: name, Count: counter.GetCount(), Capacity: counter.GetCapacity()}, nil
 }
 
 // listOf returns a List in the shape the SDK hands out.
-func listOf(view *sdk.GameServer, name string) (*sdkbeta.List, error) {
+func listOf(view *sdk.GameServer, name string) (*sdk.List, error) {
 	list, err := listIn(view, name)
 	if err != nil {
 		return nil, err
 	}
-	return &sdkbeta.List{Name: name, Capacity: list.GetCapacity(), Values: list.GetValues()}, nil
+	return &sdk.List{Name: name, Capacity: list.GetCapacity(), Values: list.GetValues()}, nil
 }

@@ -1,6 +1,6 @@
 # scrim and Agones
 
-scrim is compatible with **Agones v1.62.0**. This page says where the two
+scrim is compatible with **Agones v1.63.0**. This page says where the two
 differ, as a game server, a manifest, a matchmaker and an operator see
 them, and what to change when moving from one to the other. Anything not
 listed here is meant to behave as in Agones; if it does not, that is a bug
@@ -17,7 +17,7 @@ against Agones itself:
 - **The conformance clients of every Agones SDK** (Go, REST and WebSocket,
   Python, C#, Node.js, Rust and C++) are built from the Agones source,
   unchanged, and run as scrim game servers until they shut themselves down.
-- **A side-by-side comparison.** Agones v1.62.0 is installed in a kind
+- **A side-by-side comparison.** Agones v1.63.0 is installed in a kind
   cluster. The same GameServers, allocation requests and Fleet changes
   (scaling, a rolling update) are made there and on scrim, and what the two
   answer and store is compared field by field. Its first run found three
@@ -49,7 +49,7 @@ release, so they would pass while a change Agones made there is missing.
 | | Agones | scrim |
 |---|---|---|
 | SDK protocol | gRPC, REST and WebSocket | the same, from the same generated code |
-| SDK calls | Stable and Beta; Alpha behind feature gates | Stable and Beta, Counters and Lists included. The Alpha PlayerTracking calls answer `PlayerTracking not enabled`, as Agones does with its default gates |
+| SDK calls | Stable, Counters and Lists included, and Beta, which answers the Counter and List calls the same; Alpha is empty since PlayerTracking was removed | the same |
 | SDK ports | `AGONES_SDK_GRPC_PORT`, `AGONES_SDK_HTTP_PORT`, from `spec.sdkServer` | the same |
 | `spec.sdkServer.logLevel` | sets the sidecar's log level; Debug notes every SDK call | the same |
 | The sidecar | `agones-gameserver-sidecar`, the `agones-sdk` image | the same container name, scrim's own image (`--sidecar-image`) |
@@ -69,7 +69,7 @@ takes allocations only through the Allocation API, in its request format
 (`scrim allocate -f` sends one from a file). `GameServerAllocationPolicy`
 does not exist.
 
-Feature gates are fixed at the defaults of v1.62.0 and cannot be changed.
+Feature gates are fixed at the defaults of v1.63.0 and cannot be changed.
 Features that are Alpha or Dev in Agones are not available.
 
 ### The Pod template
@@ -130,9 +130,14 @@ refused with its path and `not supported by scrim`.
   manifest, and keeps its status. `scrim scale fleet` changes the size of a
   Fleet.
 - A **GameServerSet** is made by its Fleet, and is read-only.
-- A **rolling update** is worked out as in v1.62, with three changes. Agones
-  has the first two behind its Alpha gate `RollingUpdateSurge`, and the
-  third on its main branch.
+- A GameServer that becomes Unhealthy before it is Ready is replaced after
+  a delay that grows while its GameServerSet keeps failing, as in Agones
+  since v1.63. scrim does not restart containers, so a game server that
+  fails as it starts meets this delay where Agones' kubelet may restart
+  it first.
+- A **rolling update** is worked out as in v1.63, with three changes. Agones
+  has the first two behind its Alpha gate `RollingUpdateSurge`, and half of
+  the third since v1.63.
   - The old GameServerSets count with the larger of their size and what
     they have, so the Fleet stays within `maxSurge` while one of them is
     short of its size.
@@ -140,7 +145,8 @@ refused with its path and `not supported by scrim`.
     smaller: a Fleet made smaller in the middle of an update keeps its new
     GameServers.
   - An old GameServerSet that holds as many sessions as its size, or more,
-    is scaled to 0 at once, instead of waiting at its size until the
+    is scaled to 0 at once. Agones, since v1.63, no longer lets such a set
+    hold back the old ones after it, but leaves it at its size until the
     sessions end. The comparison with Agones in CI shows this one, and
     names it.
 
@@ -157,7 +163,7 @@ clients work.
 | Who may allocate | a client certificate, required | a bearer token (`scrim token show allocator`), or a client certificate from a CA in `--allocation-client-ca-dir` |
 | Nothing to allocate | HTTP 429 and `ResourceExhausted`, which `httpUnallocatedStatusCode` can change | HTTP 429 and `ResourceExhausted`, always |
 | Across clusters (`multiClusterSetting`) | allocates from other clusters | `Unimplemented` (HTTP 501) |
-| A label value in `metadata` that is not valid | HTTP 500 | HTTP 400 and `InvalidArgument` |
+| A request that fails validation: a label value in `metadata` that is not valid, a Counter action other than `Increment` and `Decrement`, or `wasm`, whose feature gate is off | HTTP 500 | HTTP 400 and `InvalidArgument` |
 | The store cannot keep up (its file more than a second behind) | | HTTP 503 and `Unavailable`, at once: try again |
 | A request that loses the race for a game server five times | | HTTP 409 and `Aborted`: try again |
 
@@ -183,8 +189,8 @@ with it.
 The metrics keep the names and labels of Agones (`agones_gameservers_count`,
 `agones_fleets_replicas_count`, `agones_gameserver_allocations_duration_seconds`
 and the others), so dashboards made for them mostly work. There are no
-Kubernetes client metrics and no PlayerTracking metrics, and three of
-scrim's own tell how far its file is behind (`scrim_store_*`).
+Kubernetes client metrics, and three of scrim's own tell how far its file
+is behind (`scrim_store_*`).
 
 scrim writes two annotations of its own on GameServers,
 `scrim/last-request` and `scrim/last-counts-change`, for its own

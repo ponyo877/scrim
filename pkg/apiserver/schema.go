@@ -10,6 +10,7 @@ import (
 	"agones.dev/agones/pkg/apis"
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -308,7 +309,7 @@ func capacitySchema(key string, minCapacity, maxCapacity int64, at *field.Path) 
 // one is not in the CRD schema. Upstream admits a webhook that is a
 // Kubernetes Service, of which there are none here, and any text at all
 // for a URL; the autoscaler would then fail each time it looks at its Fleet.
-func webhookSchema(w *autoscalingv1.URLConfiguration, at *field.Path) field.ErrorList {
+func webhookSchema(w *pluginsv1.URLConfiguration, at *field.Path) field.ErrorList {
 	switch {
 	case w == nil:
 		return nil

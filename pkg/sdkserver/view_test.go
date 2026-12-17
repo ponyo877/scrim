@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"agones.dev/agones/pkg/sdk"
-	sdkbeta "agones.dev/agones/pkg/sdk/beta"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -18,8 +17,8 @@ import (
 // increment asks for one more player through the SDK.
 func increment(t *testing.T, s *Server) {
 	t.Helper()
-	_, err := beta{server: s}.UpdateCounter(context.Background(), &sdkbeta.UpdateCounterRequest{
-		CounterUpdateRequest: &sdkbeta.CounterUpdateRequest{Name: "players", CountDiff: 1},
+	_, err := s.UpdateCounter(context.Background(), &sdk.UpdateCounterRequest{
+		CounterUpdateRequest: &sdk.CounterUpdateRequest{Name: "players", CountDiff: 1},
 	})
 	require.NoError(t, err)
 }
@@ -124,8 +123,8 @@ func TestAChangeThatCannotBeQueuedIsNotMade(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	_, err := beta{server: s}.UpdateCounter(context.Background(), &sdkbeta.UpdateCounterRequest{
-		CounterUpdateRequest: &sdkbeta.CounterUpdateRequest{Name: "players", CountDiff: 1},
+	_, err := s.UpdateCounter(context.Background(), &sdk.UpdateCounterRequest{
+		CounterUpdateRequest: &sdk.CounterUpdateRequest{Name: "players", CountDiff: 1},
 	})
 
 	assert.Equal(t, codes.Unavailable, status.Code(err))

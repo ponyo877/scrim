@@ -223,6 +223,17 @@ func TestAFleetWithAnUnsupportedPodFieldIsRejected(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "spec.template.spec.template.spec.hostNetwork")
 }
 
+// Agones 1.63 removed player tracking, and spec.players with it. A manifest
+// that still has it is refused, as kubectl refuses it by the CRD.
+func TestAGameServerWithPlayersIsRejected(t *testing.T) {
+	bad := strings.Replace(manifest, "  ports:", "  players:\n    initialCapacity: 10\n  ports:", 1)
+
+	rec := call(t, newServer(t), http.MethodPost, gameServersPath, bad)
+
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `unknown field \"players\"`)
+}
+
 func TestGameServerSetsAreReadOnly(t *testing.T) {
 	h := newServer(t)
 

@@ -301,6 +301,32 @@ func TestReserveAndAllocateRecordTheirTime(t *testing.T) {
 	assert.Equal(t, "2026-11-23T12:00:00Z", gs.Annotations[LastAllocatedAnnotation])
 }
 
+// A GameServer that fails before it is Ready says when, so that its
+// GameServerSet waits a while before replacing it. One that fails later
+// does not: it was of use, and is replaced at once.
+func TestAFailureBeforeReadyRecordsItsTime(t *testing.T) {
+	failed := func(wasReady bool) *agonesv1.GameServer {
+		f := newFixture(t)
+		f.addNode()
+		f.addServer()
+		f.sync()
+		f.report(ContainersCreated)
+		f.report(ContainersRunning)
+		if wasReady {
+			f.report(SDKReady)
+			f.sync()
+			require.Equal(t, ready, f.server().Status.State)
+		}
+		f.report(ExitedWithError)
+		gs := f.server()
+		require.Equal(t, agonesv1.GameServerStateUnhealthy, gs.Status.State)
+		return gs
+	}
+
+	assert.Equal(t, "2026-11-23T12:00:00Z", failed(false).Annotations[agonesv1.GameServerUnhealthyBeforeReadyAtAnnotation])
+	assert.NotContains(t, failed(true).Annotations, agonesv1.GameServerUnhealthyBeforeReadyAtAnnotation)
+}
+
 // The sidecar's timer may fire just as the game server allocates itself,
 // and what the timer says may then arrive after the allocation.
 func TestAReservationThatRunsOutDoesNotEndASession(t *testing.T) {

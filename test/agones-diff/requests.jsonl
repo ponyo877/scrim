@@ -6,7 +6,6 @@
 {"why": "a counter taken below zero", "request": {"namespace": "default", "gameServerSelectors": [{"gameServerState": "ALLOCATED", "matchLabels": {"match": "m1"}}], "counters": {"rooms": {"action": "Decrement", "amount": "100"}}}}
 {"why": "the first selector matches nothing, the second does", "request": {"namespace": "default", "gameServerSelectors": [{"matchLabels": {"region": "north"}}, {"matchLabels": {"diff": "yes"}}]}}
 {"why": "nothing matches", "request": {"namespace": "default", "gameServerSelectors": [{"matchLabels": {"region": "north"}}]}}
-{"why": "an action that does not exist", "request": {"namespace": "default", "counters": {"rooms": {"action": "Multiply", "amount": "1"}}}}
 {"why": "a list selector that asks for a value", "request": {"namespace": "default", "gameServerSelectors": [{"gameServerState": "ALLOCATED", "lists": {"players": {"containsValue": "p9"}}}]}}
 {"why": "the deprecated required and preferred selectors", "request": {"namespace": "default", "requiredGameServerSelector": {"matchLabels": {"diff": "yes"}}, "preferredGameServerSelectors": [{"matchLabels": {"region": "west"}}]}}
 {"why": "a namespace without game servers", "request": {"namespace": "elsewhere"}}

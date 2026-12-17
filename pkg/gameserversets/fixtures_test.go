@@ -69,6 +69,14 @@ func beingDeleted(gs *agonesv1.GameServer) {
 	gs.DeletionTimestamp = &metav1.Time{Time: noon}
 }
 
+// failedBeforeReadyAt records that the GameServer became Unhealthy before
+// it was Ready, and when, the way MarkUnhealthy writes it.
+func failedBeforeReadyAt(stamp string) option {
+	return func(gs *agonesv1.GameServer) {
+		metav1.SetMetaDataAnnotation(&gs.ObjectMeta, agonesv1.GameServerUnhealthyBeforeReadyAtAnnotation, stamp)
+	}
+}
+
 // erroredAt records when the GameServer failed, the way upstream writes it.
 func erroredAt(stamp string) option {
 	return func(gs *agonesv1.GameServer) {

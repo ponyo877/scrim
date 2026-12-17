@@ -99,25 +99,32 @@ func TestAGameServerLivesItsWholeLifeThroughREST(t *testing.T) {
 	game.ok(http.MethodPost, "/allocate", "{}")
 	b.becomes("rest", agonesv1.GameServerStateAllocated)
 
-	// A Counter.
+	// A Counter. Counters and Lists are in the stable SDK since Agones 1.63,
+	// and still in the beta one, which answers the same.
 	rooms := map[string]any{"name": "rooms", "count": "1", "capacity": "10"}
-	assert.Equal(t, rooms, game.ok(http.MethodGet, "/v1beta1/counters/rooms", ""))
+	assert.Equal(t, rooms, game.ok(http.MethodGet, "/counters/rooms", ""))
 	rooms["count"] = "3"
-	assert.Equal(t, rooms, game.ok(http.MethodPatch, "/v1beta1/counters/rooms", `{"countDiff": "2"}`))
+	assert.Equal(t, rooms, game.ok(http.MethodPatch, "/counters/rooms", `{"countDiff": "2"}`))
+	assert.Equal(t, rooms, game.ok(http.MethodGet, "/v1beta1/counters/rooms", ""))
 	code, refusal := game.call(http.MethodPatch, "/v1beta1/counters/rooms", `{"countDiff": "8"}`)
 	assert.Equal(t, http.StatusInternalServerError, code, "eleven rooms do not fit into ten")
 	assert.Contains(t, refusal["message"], "out of range")
 
 	// A List. A PATCH changes the fields its body names.
 	players := map[string]any{"name": "players", "capacity": "4", "values": []any{"ada"}}
-	assert.Equal(t, players, game.ok(http.MethodGet, "/v1beta1/lists/players", ""))
+	assert.Equal(t, players, game.ok(http.MethodGet, "/lists/players", ""))
 	players["values"] = []any{"ada", "bob"}
-	assert.Equal(t, players, game.ok(http.MethodPost, "/v1beta1/lists/players:addValue", `{"value": "bob"}`))
+	assert.Equal(t, players, game.ok(http.MethodPost, "/lists/players:addValue", `{"value": "bob"}`))
 	players["values"] = []any{"bob"}
 	assert.Equal(t, players, game.ok(http.MethodPost, "/v1beta1/lists/players:removeValue", `{"value": "ada"}`))
-	game.ok(http.MethodPatch, "/v1beta1/lists/players", `{"capacity": "8"}`)
+	game.ok(http.MethodPatch, "/lists/players", `{"capacity": "8"}`)
 	players["capacity"] = "8"
 	assert.Equal(t, players, game.ok(http.MethodGet, "/v1beta1/lists/players", ""))
+
+	// Player tracking, the last of the alpha service, is gone since Agones 1.63.
+	code, _ = game.call(http.MethodGet, "/alpha/player/capacity", "")
+	assert.Equal(t, http.StatusNotFound, code)
+
 	b.soon(func() bool {
 		status := b.stored("rest").Status
 		return status.Counters["rooms"].Count == 3 && status.Lists["players"].Capacity == 8 &&

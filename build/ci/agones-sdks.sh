@@ -16,19 +16,27 @@
 #     Agones checks for: the time it was created, and its UID.
 #
 # Usage: build/ci/agones-sdks.sh PATH_TO_SCRIM CLIENT
-# CLIENT is go, rest, python, csharp, node, rust, rust-async or cpp. Its
-# image is built from build/conformance when it is not there already.
+# CLIENT is go, go-beta, rest, python, csharp, csharp-beta, node, rust,
+# rust-async, rust-beta or cpp. Its image is built from build/conformance
+# when it is not there already.
 # It needs Docker and jq.
 set -eu
 scrim=$(realpath "$1")
 client=$2
 version=$(awk '$1 == "agones.dev/agones" { print $2 }' go.mod)
-image=scrim-agones-sdk-${client%-async}:$version
+case $client in
+rust-async | rust-beta) dockerfile=rust ;;
+csharp-beta) dockerfile=csharp ;;
+*) dockerfile=$client ;;
+esac
+image=scrim-agones-sdk-$dockerfile:$version
 name=sdk-$client
 
 # What Agones' own run gives a client (build/includes/sdk.mk): the feature
 # gates of Beta to those that try Counters and Lists only when they are
-# told to, and RUN_ASYNC to the second run of the Rust client.
+# told to, RUN_ASYNC to the second run of the Rust client, and the
+# switches to the runs against the deprecated Beta SDK calls (the Go one
+# is a client of its own).
 #
 # The REST client is not told to. It wants UpdateList to answer with the
 # List as updated, which the local SDK server of Agones does. The SDK
@@ -37,8 +45,10 @@ name=sdk-$client
 beta="CountsAndLists=true&GKEAutopilotExtendedDurationPods=true&ScheduledAutoscaler=true&SidecarContainers=true&FleetAutoscaleRequestMetaData=true"
 case $client in
 python | csharp) env="[{name: FEATURE_GATES, value: \"$beta\"}]" ;;
+csharp-beta) env="[{name: FEATURE_GATES, value: \"$beta\"}, {name: CSHARP_SDK_BETA, value: \"true\"}]" ;;
 rust-async) env='[{name: RUN_ASYNC, value: "true"}]' ;;
-go | rest | node | rust | cpp) env='[]' ;;
+rust-beta) env='[{name: RUST_SDK_BETA, value: "true"}]' ;;
+go | go-beta | rest | node | rust | cpp) env='[]' ;;
 *)
 	echo "unknown client: $client" >&2
 	exit 2
@@ -46,7 +56,7 @@ go | rest | node | rust | cpp) env='[]' ;;
 esac
 
 if ! docker image inspect "$image" > /dev/null 2>&1; then
-	docker build --tag "$image" --file "build/conformance/${client%-async}.Dockerfile" .
+	docker build --tag "$image" --file "build/conformance/$dockerfile.Dockerfile" .
 fi
 cd "$(mktemp -d)"
 

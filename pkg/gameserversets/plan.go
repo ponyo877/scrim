@@ -43,11 +43,12 @@ type Actions struct {
 // Plan decides how to move a GameServerSet toward spec.replicas.
 // It only looks at its arguments, so tests need no store and no Docker.
 //
-// counts says how full each node is; see SortForRemoval.
+// counts says how full each node is; see SortForRemoval. unhealthyDelay
+// is how long a GameServer that failed before Ready is kept; see backoff.go.
 //
 // Upstream: computeReconciliationAction in pkg/gameserversets/controller.go.
-func Plan(set *agonesv1.GameServerSet, servers []*agonesv1.GameServer, counts map[string]gameservers.NodeCount, now time.Time) Actions {
-	g := group(servers, now)
+func Plan(set *agonesv1.GameServerSet, servers []*agonesv1.GameServer, counts map[string]gameservers.NodeCount, now time.Time, unhealthyDelay time.Duration) Actions {
+	g := group(servers, now, unhealthyDelay)
 	have := g.protected + len(g.removable)
 	want := int(set.Spec.Replicas)
 	return Actions{
@@ -65,7 +66,7 @@ type groups struct {
 	pending   int                    // how many of removable are still starting up
 }
 
-func group(servers []*agonesv1.GameServer, now time.Time) groups {
+func group(servers []*agonesv1.GameServer, now time.Time, unhealthyDelay time.Duration) groups {
 	var g groups
 	for _, gs := range servers {
 		switch {
@@ -73,7 +74,7 @@ func group(servers []*agonesv1.GameServer, now time.Time) groups {
 			g.protected++
 		case gs.IsBeingDeleted():
 			// Already on its way out: its replacement is not held back.
-		case broken(gs, now):
+		case broken(gs, now, unhealthyDelay):
 			g.broken = append(g.broken, gs)
 		default:
 			g.removable = append(g.removable, gs)
@@ -85,11 +86,13 @@ func group(servers []*agonesv1.GameServer, now time.Time) groups {
 	return g
 }
 
-// broken reports whether gs has failed and is to be replaced now.
-func broken(gs *agonesv1.GameServer, now time.Time) bool {
+// broken reports whether gs has failed and is to be replaced now. One that
+// is kept counts as up until then, so that it is not replaced in a tight
+// loop.
+func broken(gs *agonesv1.GameServer, now time.Time, unhealthyDelay time.Duration) bool {
 	switch gs.Status.State {
 	case agonesv1.GameServerStateUnhealthy:
-		return true
+		return keptFor(gs, unhealthyDelay, now) <= 0
 	case agonesv1.GameServerStateError:
 		return errorDelayOver(gs, now)
 	}
@@ -144,7 +147,19 @@ func removals(set *agonesv1.GameServerSet, g groups, surplus int, counts map[str
 	extra := min(surplus, len(g.removable)) - len(g.broken)
 	if extra > 0 {
 		sorted := SortForRemoval(set.Spec.Scheduling, g.removable, counts, set.Spec.Priorities)
+		// Kept Unhealthy GameServers go before any that are up.
+		slices.SortStableFunc(sorted, func(a, b *agonesv1.GameServer) int {
+			return cmp.Compare(upRank(a), upRank(b))
+		})
 		out = append(out, sorted[:extra]...)
 	}
 	return out[:min(len(out), maxDeletions)]
+}
+
+// upRank is 0 for a kept Unhealthy GameServer and 1 for one that is up.
+func upRank(gs *agonesv1.GameServer) int {
+	if gs.Status.State == agonesv1.GameServerStateUnhealthy {
+		return 0
+	}
+	return 1
 }
