@@ -99,12 +99,15 @@ jobs:
       matrix:
         include:
           - { client: go, image: go }
+          - { client: go-beta, image: go-beta }
           - { client: rest, image: rest }
           - { client: python, image: python }
           - { client: csharp, image: csharp }
+          - { client: csharp-beta, image: csharp }
           - { client: node, image: node }
           - { client: rust, image: rust }
           - { client: rust-async, image: rust }
+          - { client: rust-beta, image: rust }
           - { client: cpp, image: cpp }
     runs-on: ubuntu-24.04
     timeout-minutes: 90

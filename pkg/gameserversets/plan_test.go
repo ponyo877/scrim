@@ -99,7 +99,7 @@ func TestPlanCountsWhatToCreateAndRemove(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			actions := Plan(setOf(tc.replicas), tc.servers, nil, noon)
+			actions := Plan(setOf(tc.replicas), tc.servers, nil, noon, 0)
 
 			assert.Equal(t, tc.create, actions.Create, "GameServers to create")
 			assert.Len(t, actions.Delete, tc.remove, "GameServers to remove")
@@ -122,7 +122,7 @@ func TestPlanWaitsThirtySecondsBeforeReplacingAnErrorGameServer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			gs := server("gs", failed, erroredAt(tc.erroredAt))
 
-			actions := Plan(setOf(1), []*agonesv1.GameServer{gs}, nil, noon)
+			actions := Plan(setOf(1), []*agonesv1.GameServer{gs}, nil, noon, 0)
 
 			if tc.replaced {
 				assert.Equal(t, Actions{Create: 1, Delete: []*agonesv1.GameServer{gs}}, actions)
@@ -138,7 +138,7 @@ func TestPlanAddsNothingToASetThatIsBeingDeleted(t *testing.T) {
 	set.DeletionTimestamp = &metav1.Time{Time: noon}
 	servers := []*agonesv1.GameServer{server("well", ready), server("sick", unhealthy)}
 
-	actions := Plan(set, servers, nil, noon)
+	actions := Plan(set, servers, nil, noon, 0)
 
 	assert.Zero(t, actions.Create)
 	assert.Equal(t, []string{"sick"}, names(actions.Delete), "removals go on as usual")
@@ -156,7 +156,7 @@ func TestPlanEmptiesTheLeastFullNodeWhenPacked(t *testing.T) {
 	}
 	counts := map[string]gameservers.NodeCount{"node1": {Ready: 1}, "node3": {Ready: 2}}
 
-	actions := Plan(set, servers, counts, noon)
+	actions := Plan(set, servers, counts, noon, 0)
 
 	assert.Zero(t, actions.Create)
 	assert.Equal(t, []string{"gs4", "gs2"}, names(actions.Delete))
@@ -171,7 +171,7 @@ func TestPlanRemovesTheOldestWhenDistributed(t *testing.T) {
 		server("gs4", ready, created(noon.Add(30*time.Second))),
 	}
 
-	actions := Plan(setOf(2), servers, nil, noon)
+	actions := Plan(setOf(2), servers, nil, noon, 0)
 
 	assert.Zero(t, actions.Create)
 	assert.Equal(t, []string{"gs2", "gs1"}, names(actions.Delete))
@@ -207,7 +207,7 @@ func TestEveryBrokenGameServerKeepsOneSurplusGameServerForNow(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			actions := Plan(setOf(1), slices.Concat(healthy, tc.broken), nil, noon)
+			actions := Plan(setOf(1), slices.Concat(healthy, tc.broken), nil, noon, 0)
 
 			assert.Zero(t, actions.Create)
 			assert.Equal(t, tc.remove, names(actions.Delete))
@@ -222,7 +222,7 @@ func TestPlanLeavesItsArgumentsAlone(t *testing.T) {
 		server("middle", ready, created(noon.Add(-time.Minute))),
 	}
 
-	actions := Plan(setOf(1), servers, nil, noon)
+	actions := Plan(setOf(1), servers, nil, noon, 0)
 
 	assert.Equal(t, []string{"oldest", "middle"}, names(actions.Delete))
 	assert.Equal(t, []string{"newest", "oldest", "middle"}, names(servers), "sorting for removal works on a copy")
@@ -235,9 +235,9 @@ func TestPlanDoesNotDependOnTheOrderOfItsInput(t *testing.T) {
 		set := setOf(int32(random.Intn(len(servers))))
 		set.Spec.Scheduling = oneOf(random, []apis.SchedulingStrategy{apis.Packed, apis.Distributed})
 		set.Spec.Priorities = anyPriorities(random)
-		want := Plan(set, servers, crowdedNodes, noon)
+		want := Plan(set, servers, crowdedNodes, noon, 0)
 
-		got := Plan(set, shuffled(random, servers), crowdedNodes, noon)
+		got := Plan(set, shuffled(random, servers), crowdedNodes, noon, 0)
 
 		require.Equal(t, want.Create, got.Create)
 		require.Equal(t, names(want.Delete), names(got.Delete), "%s, with priorities %v", set.Spec.Scheduling, set.Spec.Priorities)

@@ -108,10 +108,6 @@ func TestAGameServerLivesItsWholeLifeThroughTheOfficialSDK(t *testing.T) {
 	require.NoError(t, game.Allocate())
 	b.becomes("official", agonesv1.GameServerStateAllocated)
 
-	// Player tracking was alpha and off by default upstream; it is off here.
-	_, err := game.Alpha().GetPlayerCapacity()
-	assert.ErrorContains(t, err, "PlayerTracking not enabled")
-
 	// WatchGameServer showed every state that lasted.
 	b.soon(func() bool {
 		return assert.ObjectsAreEqual([]string{"Ready", "Reserved", "Ready", "Allocated"}, watched.lasting())
@@ -129,7 +125,7 @@ func TestCountersAndListsThroughTheOfficialSDK(t *testing.T) {
 	beat(t, game)
 	require.NoError(t, game.Ready())
 	b.becomes("counting", agonesv1.GameServerStateReady)
-	counts := game.Beta()
+	counts := game // Counters and Lists are in the stable SDK since Agones 1.63
 
 	// A Counter: one of ten rooms is in use.
 	count, err := counts.GetCounterCount("rooms")
@@ -171,6 +167,18 @@ func TestCountersAndListsThroughTheOfficialSDK(t *testing.T) {
 	assert.Equal(t, int64(2), capacity)
 	require.NoError(t, counts.AppendListValue("players", "cy"))
 	require.Error(t, counts.AppendListValue("players", "di"), "the List is full")
+
+	// SDKs from before Agones 1.63 call the beta service, which answers
+	// the same.
+	old := game.Beta()
+	require.NoError(t, old.IncrementCounter("rooms", 1)) //nolint:staticcheck // the deprecated calls are the ones tried here
+	require.NoError(t, old.DecrementCounter("rooms", 1)) //nolint:staticcheck // as above
+	count, err = old.GetCounterCount("rooms")            //nolint:staticcheck // as above
+	require.NoError(t, err)
+	assert.Equal(t, int64(11), count)
+	has, err = old.ListContains("players", "cy") //nolint:staticcheck // as above
+	require.NoError(t, err)
+	assert.True(t, has)
 
 	// All of it ends up in the GameServer, where allocation and
 	// autoscaling read it.

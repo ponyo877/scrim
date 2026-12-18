@@ -59,6 +59,33 @@ func TestALoopLooksAtWhatChanged(t *testing.T) {
 	assert.Equal(t, named("changed"), next(t, synced))
 }
 
+func TestASyncThatAsksForLaterIsRunAgainThenAndNotTakenForAFailure(t *testing.T) {
+	synced := make(chan time.Time)
+	var runs atomic.Int32
+	loop := Loop{
+		Sync: func(context.Context, store.Key) error {
+			synced <- time.Now()
+			if runs.Add(1) == 1 {
+				return Later(200 * time.Millisecond)
+			}
+			return nil
+		},
+		All:    func() []store.Key { return []store.Key{named("waiting")} },
+		Resync: time.Hour,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go loop.Run(ctx)
+
+	first := <-synced
+	select {
+	case second := <-synced:
+		assert.GreaterOrEqual(t, second.Sub(first), 200*time.Millisecond, "a failure would be retried after 10ms")
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "the loop did not look again")
+	}
+}
+
 func TestALoopWhoseSubscriptionEndedSubscribesAgainAndLooksAtEverything(t *testing.T) {
 	first, second := make(chan store.Event), make(chan store.Event)
 	subscriptions := make(chan chan store.Event, 2)

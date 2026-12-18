@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"agones.dev/agones/pkg/sdk"
-	sdkbeta "agones.dev/agones/pkg/sdk/beta"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 
@@ -46,8 +45,8 @@ type viewWorld struct {
 }
 
 func (w *viewWorld) addPlayer(*rapid.T) {
-	_, err := beta{server: w.sidecar}.UpdateCounter(context.Background(), &sdkbeta.UpdateCounterRequest{
-		CounterUpdateRequest: &sdkbeta.CounterUpdateRequest{Name: "players", CountDiff: 1},
+	_, err := w.sidecar.UpdateCounter(context.Background(), &sdk.UpdateCounterRequest{
+		CounterUpdateRequest: &sdk.CounterUpdateRequest{Name: "players", CountDiff: 1},
 	})
 	if err == nil { // refused when too many requests are waiting
 		w.written++

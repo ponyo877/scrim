@@ -6,9 +6,7 @@ import (
 
 // Status summarises the GameServers of a set.
 //
-// Upstream: computeStatus in pkg/gameserversets/controller.go. Players stays
-// empty because it belongs to the PlayerTracking feature gate, which is off
-// by default.
+// Upstream: computeStatus in pkg/gameserversets/controller.go.
 func Status(set *agonesv1.GameServerSet, servers []*agonesv1.GameServer) agonesv1.GameServerSetStatus {
 	status := emptyStatus(set)
 	for _, gs := range servers {

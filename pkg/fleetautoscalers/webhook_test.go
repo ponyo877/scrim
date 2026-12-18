@@ -7,6 +7,7 @@ import (
 
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	admregv1 "k8s.io/api/admissionregistration/v1"
@@ -17,7 +18,7 @@ const scaleURL = "http://autoscaler.example/scale"
 // doubling is the webhook of upstream's tests (testServer): it doubles a
 // Fleet of which more than 70% is Allocated, and otherwise leaves it alone.
 // A fixedReplicas annotation on the Fleet overrides both.
-func doubling(_ *autoscalingv1.URLConfiguration, review *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
+func doubling(_ *pluginsv1.URLConfiguration, review *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
 	status := review.Request.Status
 	response := &autoscalingv1.FleetAutoscaleResponse{Replicas: status.Replicas}
 	if float32(status.AllocatedReplicas)/float32(status.Replicas) > 0.7 {
@@ -34,7 +35,7 @@ func doubling(_ *autoscalingv1.URLConfiguration, review *autoscalingv1.FleetAuto
 
 // answering is a webhook that always gives the same answer.
 func answering(review *autoscalingv1.FleetAutoscaleReview, err error) Webhook {
-	return func(*autoscalingv1.URLConfiguration, *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
+	return func(*pluginsv1.URLConfiguration, *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
 		return review, err
 	}
 }
@@ -85,9 +86,9 @@ func TestWebhookIsToldAboutTheFleet(t *testing.T) {
 	})
 	policy := webhookPolicy(scaleURL)
 	policy.Webhook.CABundle = []byte("a certificate")
-	var config *autoscalingv1.URLConfiguration
+	var config *pluginsv1.URLConfiguration
 	var review *autoscalingv1.FleetAutoscaleReview
-	record := func(c *autoscalingv1.URLConfiguration, r *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
+	record := func(c *pluginsv1.URLConfiguration, r *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
 		config, review = c, r
 		return doubling(c, r)
 	}
@@ -150,7 +151,7 @@ func TestWebhookWithoutAUsableURLIsNotCalled(t *testing.T) {
 	url, empty, invalid := scaleURL, "", ")1golang.org/"
 	service := &admregv1.ServiceReference{Namespace: "default", Name: "service1"}
 	tests := map[string]struct {
-		webhook *autoscalingv1.URLConfiguration
+		webhook *pluginsv1.URLConfiguration
 		want    string
 	}{
 		"no webhook parameters at all": {
@@ -158,23 +159,23 @@ func TestWebhookWithoutAUsableURLIsNotCalled(t *testing.T) {
 			want:    "webhookPolicy parameter must not be nil",
 		},
 		"a URL and a Service together": {
-			webhook: &autoscalingv1.URLConfiguration{URL: &url, Service: service},
+			webhook: &pluginsv1.URLConfiguration{URL: &url, Service: service},
 			want:    "service and URL cannot be used simultaneously",
 		},
 		"a Service, which upstream would look up in Kubernetes": {
-			webhook: &autoscalingv1.URLConfiguration{Service: service},
+			webhook: &pluginsv1.URLConfiguration{Service: service},
 			want:    "webhook service is not supported, as there are no Kubernetes Services here: use url",
 		},
 		"neither a URL nor a Service": {
-			webhook: &autoscalingv1.URLConfiguration{},
+			webhook: &pluginsv1.URLConfiguration{},
 			want:    "URL was not provided",
 		},
 		"an empty URL": {
-			webhook: &autoscalingv1.URLConfiguration{URL: &empty},
+			webhook: &pluginsv1.URLConfiguration{URL: &empty},
 			want:    "URL was not provided",
 		},
 		"a URL that does not parse": {
-			webhook: &autoscalingv1.URLConfiguration{URL: &invalid},
+			webhook: &pluginsv1.URLConfiguration{URL: &invalid},
 			want:    `parse ")1golang.org/": invalid URI for request`,
 		},
 	}

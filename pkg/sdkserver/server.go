@@ -12,13 +12,14 @@
 //
 //   - server.go: the state and the two listeners (gRPC and REST)
 //   - sdk.go: the stable SDK calls
-//   - counts.go: the beta SDK calls, Counters and Lists, and what they refuse
+//   - counts.go: the stable calls for Counters and Lists, and what they refuse
+//   - beta.go: the beta SDK service, which hands those calls on to the stable ones
 //   - view.go: the GameServer as the game server sees it, changes on their
 //     way to the agent included
 //   - pending.go: what such a change does to a GameServer
 //   - agent.go: the link to the agent
 //   - health.go: noticing a game server that stopped sending Health pings
-//   - stages.go: the alpha SDK service, which is switched off
+//   - stages.go: the alpha SDK service, which is empty
 //
 // Upstream counterpart: pkg/sdkserver and cmd/sdk-server.
 package sdkserver
@@ -89,7 +90,7 @@ func (s *Server) Run(ctx context.Context, grpcPort, httpPort int) error {
 	}
 	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(logCall), grpc.StreamInterceptor(logStream))
 	sdk.RegisterSDKServer(grpcServer, s)
-	sdkbeta.RegisterSDKServer(grpcServer, beta{server: s})
+	sdkbeta.RegisterSDKServer(grpcServer, beta{stable: s})
 	sdkalpha.RegisterSDKServer(grpcServer, alpha{})
 
 	gateway, err := newGateway(ctx, fmt.Sprintf("127.0.0.1:%d", grpcPort))
@@ -147,7 +148,7 @@ func newGateway(ctx context.Context, grpcAddr string) (http.Handler, error) {
 		return nil, err
 	}
 	register := []func(context.Context, *gwruntime.ServeMux, *grpc.ClientConn) error{
-		sdk.RegisterSDKHandler, sdkbeta.RegisterSDKHandler, sdkalpha.RegisterSDKHandler,
+		sdk.RegisterSDKHandler, sdkbeta.RegisterSDKHandler, // the alpha service has no REST
 	}
 	for _, fn := range register {
 		if err := fn(ctx, mux, conn); err != nil {

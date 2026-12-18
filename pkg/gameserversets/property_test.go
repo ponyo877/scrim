@@ -47,7 +47,8 @@ func aGameServer(t *rapid.T, name string, states *rapid.Generator[agonesv1.GameS
 	gs := server(name, states.Draw(t, "state"),
 		on(rapid.SampledFrom([]string{"", "gone", "n1", "n2", "n3"}).Draw(t, "node")),
 		created(noon.Add(time.Duration(rapid.IntRange(0, 2).Draw(t, "born"))*time.Second)),
-		erroredAt(rapid.SampledFrom(failureStamps).Draw(t, "erroredAt")))
+		erroredAt(rapid.SampledFrom(failureStamps).Draw(t, "erroredAt")),
+		failedBeforeReadyAt(rapid.SampledFrom(beforeReadyStamps).Draw(t, "failedBeforeReadyAt")))
 	maybe(t, "rooms", gs, counter("rooms", rapid.Int64Range(0, 3).Draw(t, "roomsTaken"), 3))
 	maybe(t, "players", gs, list("players", 3, []string{"ann", "bob", "cy"}[:rapid.IntRange(0, 3).Draw(t, "playersIn")]...))
 	maybe(t, "beingDeleted", gs, beingDeleted)
@@ -62,6 +63,21 @@ var failureStamps = []string{
 	noon.Add(-30 * time.Second).Format(time.RFC3339),
 	"",
 	"a while ago",
+}
+
+// beforeReadyStamps are the same for a GameServer that became Unhealthy
+// before Ready, against the delay that aDelay draws.
+var beforeReadyStamps = []string{
+	noon.Add(-9 * time.Second).Format(time.RFC3339),
+	noon.Add(-10 * time.Second).Format(time.RFC3339),
+	"",
+	"a while ago",
+}
+
+// aDelay is how long a GameServer that failed before Ready is kept: not at
+// all, or the first step of the backoff.
+func aDelay(t *rapid.T) time.Duration {
+	return rapid.SampledFrom([]time.Duration{0, backoffBase}).Draw(t, "unhealthyDelay")
 }
 
 // maybe applies opt to gs when rapid says so.
@@ -113,7 +129,7 @@ type census struct {
 
 func (c census) counted() int { return c.inSession + c.spare }
 
-func countUp(servers []*agonesv1.GameServer, now time.Time) census {
+func countUp(servers []*agonesv1.GameServer, now time.Time, delay time.Duration) census {
 	var c census
 	for _, gs := range servers {
 		switch {
@@ -121,7 +137,7 @@ func countUp(servers []*agonesv1.GameServer, now time.Time) census {
 			// on its way out
 		case gs.Status.State == allocated || gs.Status.State == reserved:
 			c.inSession++
-		case isBroken(gs, now):
+		case isBroken(gs, now, delay):
 			c.broken++
 		default:
 			c.spare++
@@ -131,9 +147,10 @@ func countUp(servers []*agonesv1.GameServer, now time.Time) census {
 }
 
 // isBroken says what broken says, in as many words as it takes.
-func isBroken(gs *agonesv1.GameServer, now time.Time) bool {
+func isBroken(gs *agonesv1.GameServer, now time.Time, delay time.Duration) bool {
 	if gs.Status.State == unhealthy {
-		return true
+		at, err := time.Parse(time.RFC3339, gs.Annotations[agonesv1.GameServerUnhealthyBeforeReadyAtAnnotation])
+		return err != nil || !now.Before(at.Add(delay))
 	}
 	if gs.Status.State != failed {
 		return false
@@ -148,7 +165,7 @@ func TestPlanOnlyRemovesGameServersThatAreIdleAndStillThere(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		servers, set := aCrowd(t, anyState()), aSet(t, 14)
 
-		actions := Plan(set, servers, someCounts(t), noon)
+		actions := Plan(set, servers, someCounts(t), noon, aDelay(t))
 
 		seen := map[*agonesv1.GameServer]bool{}
 		for _, gs := range actions.Delete {
@@ -165,15 +182,15 @@ func TestPlanOnlyRemovesGameServersThatAreIdleAndStillThere(t *testing.T) {
 // are missing. Only broken GameServers go whatever the size.
 func TestPlanRemovesNoMoreThanTheSurplusAndCreatesNoMoreThanAreMissing(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		servers, set := aCrowd(t, anyState()), aSet(t, 14)
-		have := countUp(servers, noon)
+		servers, set, delay := aCrowd(t, anyState()), aSet(t, 14), aDelay(t)
+		have := countUp(servers, noon, delay)
 		surplus := have.counted() - int(set.Spec.Replicas)
 
-		actions := Plan(set, servers, someCounts(t), noon)
+		actions := Plan(set, servers, someCounts(t), noon, delay)
 
 		working := 0
 		for _, gs := range actions.Delete {
-			if !isBroken(gs, noon) {
+			if !isBroken(gs, noon, delay) {
 				working++
 			}
 		}
@@ -189,7 +206,7 @@ func TestPlanStaysWithinTheLimitsOfOnePass(t *testing.T) {
 		state := rapid.SampledFrom([]agonesv1.GameServerState{ready, unhealthy, creating}).Draw(t, "state")
 		servers := append(aCrowd(t, anyState()), many(rapid.IntRange(0, 150).Draw(t, "more"), state)...)
 
-		actions := Plan(aSet(t, 300), servers, someCounts(t), noon)
+		actions := Plan(aSet(t, 300), servers, someCounts(t), noon, aDelay(t))
 
 		assert.LessOrEqual(t, actions.Create, maxCreations)
 		assert.LessOrEqual(t, len(actions.Delete), maxDeletions)
@@ -203,7 +220,7 @@ func TestPlanCreatesNothingForASetThatIsBeingDeleted(t *testing.T) {
 		servers, set := aCrowd(t, anyState()), aSet(t, 14)
 		set.DeletionTimestamp = &metav1.Time{Time: noon}
 
-		actions := Plan(set, servers, someCounts(t), noon)
+		actions := Plan(set, servers, someCounts(t), noon, aDelay(t))
 
 		assert.Zero(t, actions.Create)
 	})
@@ -214,13 +231,37 @@ func TestPlanCreatesNothingForASetThatIsBeingDeleted(t *testing.T) {
 // set could take different ones.
 func TestPlanGivesTheSameAnswerForAnyOrderOfTheGameServers(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		servers, set, counts := aCrowd(t, anyState()), aSet(t, 14), someCounts(t)
-		want := Plan(set, servers, counts, noon)
+		servers, set, counts, delay := aCrowd(t, anyState()), aSet(t, 14), someCounts(t), aDelay(t)
+		want := Plan(set, servers, counts, noon, delay)
 
-		got := Plan(set, rapid.Permutation(servers).Draw(t, "shuffled"), counts, noon)
+		got := Plan(set, rapid.Permutation(servers).Draw(t, "shuffled"), counts, noon, delay)
 
 		assert.Equal(t, want.Create, got.Create)
 		assert.Equal(t, names(want.Delete), names(got.Delete))
+	})
+}
+
+// A GameServer that failed and is kept is of no use to anyone, so a
+// scale-down takes it before any that is up.
+func TestPlanRemovesAKeptGameServerBeforeOneThatIsUp(t *testing.T) {
+	rapid.Check(t, func(t *rapid.T) {
+		servers, set, delay := aCrowd(t, anyState()), aSet(t, 14), aDelay(t)
+
+		actions := Plan(set, servers, someCounts(t), noon, delay)
+
+		removed := map[*agonesv1.GameServer]bool{}
+		upRemoved := false
+		for _, gs := range actions.Delete {
+			removed[gs] = true
+			upRemoved = upRemoved || !isBroken(gs, noon, delay) && gs.Status.State != unhealthy
+		}
+		if !upRemoved {
+			return
+		}
+		for _, gs := range servers {
+			kept := gs.Status.State == unhealthy && !isBroken(gs, noon, delay) && gs.DeletionTimestamp == nil
+			assert.False(t, kept && !removed[gs], "%s is kept while one that is up is removed", gs.Name)
+		}
 	})
 }
 
@@ -286,14 +327,14 @@ func TestCarryingOutThePlanPassAfterPassSettlesAtTheSize(t *testing.T) {
 		passes := 3 + (int(set.Spec.Replicas)+len(w.servers))/maxCreations
 
 		for range passes {
-			w.carryOut(Plan(set, w.servers, counts, w.now))
+			w.carryOut(Plan(set, w.servers, counts, w.now, 0))
 			w.moveOn(t)
 		}
 
-		have := countUp(w.servers, w.now)
+		have := countUp(w.servers, w.now, 0)
 		assert.Equal(t, max(int(set.Spec.Replicas), have.inSession), have.counted(), "GameServers after %d passes", passes)
 		assert.Zero(t, have.broken, "broken GameServers left")
-		assert.Equal(t, Actions{}, Plan(set, w.servers, counts, w.now), "the plan after it settled")
+		assert.Equal(t, Actions{}, Plan(set, w.servers, counts, w.now, 0), "the plan after it settled")
 	})
 }
 

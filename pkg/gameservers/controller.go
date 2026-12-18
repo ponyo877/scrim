@@ -371,6 +371,11 @@ func (c *Controller) moveOn(r Report) error {
 
 // apply moves gs to next and records what comes with the move.
 func apply(gs *agonesv1.GameServer, next agonesv1.GameServerState, r Report, node *scrimv1.Node, now time.Time) {
+	if next == agonesv1.GameServerStateUnhealthy {
+		// Before Ready, this also notes the moment, and the GameServerSet
+		// waits a while from it before replacing gs (backoff.go there).
+		gs.MarkUnhealthy(now.UTC())
+	}
 	gs.Status.State = next
 	gs.Status.ReservedUntil = reservedUntil(next, r.Reserve, now)
 	if r.ID != "" {

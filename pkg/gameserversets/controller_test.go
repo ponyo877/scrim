@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ponyo877/scrim/pkg/agones"
+	"github.com/ponyo877/scrim/pkg/control"
 	"github.com/ponyo877/scrim/pkg/gameservers"
 	"github.com/ponyo877/scrim/pkg/store"
 )
@@ -121,4 +122,38 @@ func TestTheStatusIsWrittenEvenWhenThePlanCouldNotBeCarriedOut(t *testing.T) {
 	got := f.status()
 	got.Counters, got.Lists = nil, nil
 	assert.Equal(t, want, got, "the session, the sick GameServer that is still there, and the one made to replace it")
+}
+
+// A GameServer that failed before Ready stays until the set's delay has
+// passed, and the pass that keeps it asks to look again when it is due:
+// nothing else would. Upstream: TestSyncGameServerSetUnhealthyBeforeReady.
+func TestAGameServerThatFailedBeforeReadyIsReplacedWhenTheDelayHasPassed(t *testing.T) {
+	f := newFixture(t, 1, nil)
+	failed := f.set.GameServer()
+	failed.Name = "failed"
+	failBeforeReady(failed, 0)
+	_, err := f.servers.Create(failed)
+	require.NoError(t, err)
+	f.backoff.sets[f.set.Namespace+"/"+f.set.Name] = &setBackoff{delay: backoffBase, lastStep: noon, lastFailure: noon}
+	f.now = func() time.Time { return at(5) }
+
+	assert.Equal(t, control.Later(5*time.Second), f.sync())
+	assert.Equal(t, []string{"failed"}, f.staying(), "it is kept, and nothing is created in its place")
+
+	f.now = func() time.Time { return at(10) }
+	require.NoError(t, f.sync())
+	staying := f.staying()
+	assert.Len(t, staying, 1, "one is created in its place")
+	assert.NotContains(t, staying, "failed")
+}
+
+// staying names the GameServers of the set that are not on their way out.
+func (f fixture) staying() []string {
+	var out []string
+	for _, gs := range f.servers.View(f.set.Namespace) {
+		if !gs.IsBeingDeleted() {
+			out = append(out, gs.Name)
+		}
+	}
+	return out
 }

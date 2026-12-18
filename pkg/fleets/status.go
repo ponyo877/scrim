@@ -7,8 +7,7 @@ import (
 // Status aggregates the sets' status into the Fleet's.
 //
 // Allocations is carried over from fleet: it is a running total, and
-// counting new allocations is the caller's job. Players stays empty because
-// it belongs to the PlayerTracking feature gate, which is off by default.
+// counting new allocations is the caller's job.
 //
 // Upstream: updateFleetStatus in pkg/fleets/controller.go.
 func Status(fleet *agonesv1.Fleet, sets []*agonesv1.GameServerSet) agonesv1.FleetStatus {

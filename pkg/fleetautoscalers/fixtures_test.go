@@ -10,6 +10,7 @@ import (
 	"agones.dev/agones/pkg/apis"
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -170,7 +171,7 @@ func listPolicy(size intstr.IntOrString, least, most int64) autoscalingv1.FleetA
 }
 
 func webhookPolicy(url string) autoscalingv1.FleetAutoscalerPolicy {
-	return autoscalingv1.FleetAutoscalerPolicy{Type: webhookType, Webhook: &autoscalingv1.URLConfiguration{URL: &url}}
+	return autoscalingv1.FleetAutoscalerPolicy{Type: webhookType, Webhook: &pluginsv1.URLConfiguration{URL: &url}}
 }
 
 // schedulePolicy applies inner while the schedule is active.
@@ -202,7 +203,7 @@ func between(start, end string) autoscalingv1.SchedulePolicy {
 
 // neverCalled is the Webhook for policies that must not get as far as one.
 func neverCalled(t *testing.T) Webhook {
-	return func(*autoscalingv1.URLConfiguration, *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
+	return func(*pluginsv1.URLConfiguration, *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error) {
 		t.Helper()
 		require.FailNow(t, "the webhook must not be called")
 		return nil, nil

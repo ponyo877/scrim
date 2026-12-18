@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	admregv1 "k8s.io/api/admissionregistration/v1"
@@ -32,7 +33,7 @@ var (
 	// toService is a webhook that cannot be called here.
 	toService = entry("webhook policy", autoscalingv1.FleetAutoscalerPolicy{
 		Type:    webhookType,
-		Webhook: &autoscalingv1.URLConfiguration{Service: &admregv1.ServiceReference{Namespace: "default", Name: "service1"}},
+		Webhook: &pluginsv1.URLConfiguration{Service: &admregv1.ServiceReference{Namespace: "default", Name: "service1"}},
 	})
 	fallback = entry("default", bufferPolicy(amount(1), 6, 10))
 )

@@ -29,6 +29,7 @@ type Controller struct {
 	gameServers *gameservers.Controller
 	events      *events.Recorder
 	now         func() time.Time
+	backoff     *backoff
 }
 
 // NewController returns a Controller working on s. GameServers are removed
@@ -40,6 +41,7 @@ func NewController(s *store.Store, gameServers *gameservers.Controller, recorder
 		gameServers: gameServers,
 		events:      recorder,
 		now:         s.Now,
+		backoff:     newBackoff(backoffMax),
 	}
 }
 
@@ -77,13 +79,16 @@ func ownerOf(e store.Event) []store.Key {
 func (c *Controller) sync(_ context.Context, key store.Key) error {
 	set, ok := c.sets.Get(key.Namespace, key.Name)
 	if !ok {
+		c.backoff.forget(key.Namespace, key.Name)
 		return nil
 	}
 	owned := store.ControlledBy(c.servers, set)
 	if set.DeletionTimestamp != nil {
 		return c.dissolve(set, owned)
 	}
-	actions := Plan(set, owned, gameservers.CountOnNodes(c.servers), c.now())
+	now := c.now()
+	unhealthyDelay := c.backoff.delay(set, owned, now)
+	actions := Plan(set, owned, gameservers.CountOnNodes(c.servers), now, unhealthyDelay)
 	err := c.carryOut(set, actions)
 	if actions.Create > 0 || len(actions.Delete) > 0 {
 		// The Fleet and the autoscaler steer by the status, so it is
@@ -95,7 +100,13 @@ func (c *Controller) sync(_ context.Context, key store.Key) error {
 		// after a failure (syncGameServerSet).
 		owned = store.ControlledBy(c.servers, set)
 	}
-	return errors.Join(err, c.publish(set, owned))
+	if err := errors.Join(err, c.publish(set, owned)); err != nil {
+		return err
+	}
+	if next := nextDue(owned, unhealthyDelay, now); next > 0 {
+		return control.Later(next)
+	}
+	return nil
 }
 
 // dissolve removes a set that is being deleted: first all its GameServers,
