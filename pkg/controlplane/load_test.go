@@ -18,6 +18,8 @@ import (
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/ponyo877/scrim/pkg/agent"
@@ -78,6 +80,11 @@ const (
 // too, that is the control plane's own doing, and the test fails at once.
 // If they are not, the measurement says nothing about the control plane,
 // and is made again, loadTries times at most.
+//
+// A disk that stands still for longer than a second makes the control plane
+// refuse allocations instead (see Service.Patience). A refused allocation
+// got nothing, so it counts as having missed the target, and one refused
+// during a standstill is set aside like the slow ones.
 func TestLoad(t *testing.T) {
 	if os.Getenv("SCRIM_LOAD") == "" {
 		t.Skip("set SCRIM_LOAD=1 to run the load test")
@@ -88,7 +95,7 @@ func TestLoad(t *testing.T) {
 		case holdsTheTarget:
 			return
 		case missesItByItself:
-			t.Fatalf("an allocation should not take a noticeable part of a second: the 99th percentile lies under %s, and under %s for the allocations that neither the disk nor the machine held up", tail, undisturbed)
+			t.Fatalf("an allocation should not take a noticeable part of a second: the 99th percentile lies under %s, and under %s for the allocations that neither the disk nor the machine held up", shown(tail), shown(undisturbed))
 		}
 		require.Less(t, try, loadTries,
 			"the disk or the machine stood still in every measurement: they say nothing about the control plane, so measure where it is quieter")
@@ -143,6 +150,31 @@ func TestLoadSetsAsideWhatADiskThatStoodStillHeldUp(t *testing.T) {
 		"only the allocations that the disk held up were slow: %s for all, %s for the rest", tail, undisturbed)
 }
 
+// TestLoadSetsAsideWhatARefusalOwesToADiskThatStoodStill does the same with
+// a disk that stands still for longer than the control plane lets its file
+// fall behind: for a second and a half in every four. The allocations due
+// in the last half of that are refused, and the measurement has to say
+// nothing about the control plane all the same.
+func TestLoadSetsAsideWhatARefusalOwesToADiskThatStoodStill(t *testing.T) {
+	if os.Getenv("SCRIM_LOAD") == "" {
+		t.Skip("set SCRIM_LOAD=1 to run the load test")
+	}
+	began := time.Now()
+	standsStill := func() error {
+		const every, still = 4 * time.Second, 1500 * time.Millisecond
+		if into := time.Since(began) % every; into < still {
+			time.Sleep(still - into)
+		}
+		return nil
+	}
+
+	tail, undisturbed := measureLoad(t, 5, standsStill)
+
+	assert.Equal(t, never, tail, "more than one allocation in a hundred was refused")
+	assert.Equal(t, saysNothing, says(tail, undisturbed),
+		"only the allocations that the disk held up were refused or slow: %s for the rest", shown(undisturbed))
+}
+
 func TestWhatAMeasurementSaysAboutTheControlPlane(t *testing.T) {
 	const quick, slow = 3 * time.Millisecond, 230 * time.Millisecond
 	tests := map[string]struct {
@@ -156,6 +188,8 @@ func TestWhatAMeasurementSaysAboutTheControlPlane(t *testing.T) {
 		"nothing but standstills":                            {tail: slow, undisturbed: 0, says: saysNothing},
 		"just under the target":                              {tail: loadTarget - 1, undisturbed: loadTarget - 1, says: holdsTheTarget},
 		"just at the target":                                 {tail: loadTarget, undisturbed: loadTarget, says: missesItByItself},
+		"refusals, all of them during a standstill":          {tail: never, undisturbed: quick, says: saysNothing},
+		"refusals, with nothing standing still":              {tail: never, undisturbed: never, says: missesItByItself},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -209,26 +243,51 @@ func measureLoad(t *testing.T, seconds int, disk func() error) (tail, undisturbe
 	stopWatching := w.seen.watch()
 	answers := w.allocateAtRate(loadAllocations, seconds)
 	stopWatching()
-	require.Len(t, answers, loadAllocations*seconds, "every allocation got a game server, and one of its own")
+	require.Len(t, answers, loadAllocations*seconds, "every allocation got a game server of its own, or was refused")
+	// A save that stood still to the end is only noted once it is over.
+	require.NoError(t, w.store.Sync(context.Background()))
 
 	took := times(answers, func(answer) bool { return true })
 	calm := times(answers, func(a answer) bool { return !w.seen.met(a) })
 	median, p99, slowest := took[len(took)/2], took[len(took)*99/100], took[len(took)-1]
 	tail = atMost(took, 0.99)
 	t.Logf("%d allocations at %d per second: median %s, 99th percentile %s (at most %s, with 95%% confidence), slowest %s",
-		len(took), loadAllocations, median.Round(time.Microsecond), p99.Round(time.Microsecond),
-		tail.Round(time.Microsecond), slowest.Round(time.Microsecond))
+		len(took), loadAllocations, shown(median), shown(p99), shown(tail), shown(slowest))
 	save, hold := w.seen.longest()
-	t.Logf("meanwhile the slowest save took %s, and the test itself was kept from running for at most %s: %d allocations were under way during a standstill of %s or more",
-		save.Round(time.Microsecond), hold.Round(time.Microsecond), len(took)-len(calm), loadTarget/2)
+	refused := len(times(answers, func(a answer) bool { return a.refused }))
+	t.Logf("meanwhile the slowest save took %s, and the test itself was kept from running for at most %s: %d allocations were under way during a standstill of %s or more, and %d were refused",
+		save.Round(time.Microsecond), hold.Round(time.Microsecond), len(took)-len(calm), loadTarget/2, refused)
 	return tail, atMost(calm, 0.99)
 }
 
-// answer is an allocation that was answered: the moment it was due, and how
-// long it took from then.
+// answer is an allocation that was answered: the moment it was due, how
+// long it took from then, and whether the answer was a refusal. The control
+// plane refuses while its file is too far behind, as it is when the disk
+// has stood still for a second.
 type answer struct {
-	due  time.Time
-	took time.Duration
+	due     time.Time
+	took    time.Duration
+	refused bool
+}
+
+// never is how long a refused allocation counts as having taken: it got no
+// game server, so it missed the target by any measure.
+const never = time.Duration(math.MaxInt64)
+
+// counted is how long the answer counts as having taken.
+func (a answer) counted() time.Duration {
+	if a.refused {
+		return never
+	}
+	return a.took
+}
+
+// shown is a time the way the log says it.
+func shown(took time.Duration) string {
+	if took == never {
+		return "a refusal"
+	}
+	return took.Round(time.Microsecond).String()
 }
 
 // times returns how long the answers took that keep says to count,
@@ -237,7 +296,7 @@ func times(answers []answer, keep func(answer) bool) []time.Duration {
 	var took []time.Duration
 	for _, a := range answers {
 		if keep(a) {
-			took = append(took, a.took)
+			took = append(took, a.counted())
 		}
 	}
 	slices.Sort(took)
@@ -488,9 +547,10 @@ func (w world) waitFor(state agonesv1.GameServerState, n int) {
 
 // allocateAtRate asks for perSecond game servers a second on average, at
 // the moments arrivals has drawn, and returns the requests that were
-// answered with a game server nobody else had been given, each with how
-// long it took from the moment it was due. A game server that is allocated
-// plays its match and shuts down, as the game does through the SDK.
+// answered with a game server nobody else had been given, or refused, each
+// with how long it took from the moment it was due. A game server that is
+// allocated plays its match and shuts down, as the game does through the
+// SDK.
 func (w world) allocateAtRate(perSecond, seconds int) []answer {
 	plan := arrivals(perSecond, seconds)
 	results := make(chan answer, len(plan))
@@ -504,18 +564,7 @@ func (w world) allocateAtRate(perSecond, seconds int) []answer {
 	for _, after := range plan {
 		due := began.Add(after)
 		time.Sleep(time.Until(due))
-		go func() {
-			given, err := w.allocate()
-			name := given.GetGameServerName()
-			if _, twice := inAMatch.LoadOrStore(name, true); err != nil || twice {
-				w.t.Errorf("an allocation got %q, %v (in a match already: %t)", name, err, twice)
-				results <- answer{took: -1}
-				return
-			}
-			results <- answer{due: due, took: time.Since(due)}
-			w.play(running, name)
-			inAMatch.Delete(name)
-		}()
+		go w.ask(running, due, &inAMatch, results)
 	}
 	var answers []answer
 	for range plan {
@@ -524,6 +573,25 @@ func (w world) allocateAtRate(perSecond, seconds int) []answer {
 		}
 	}
 	return answers
+}
+
+// ask makes the allocation that is due, tells results how it went, and then
+// plays the match on the game server it was given, if it was given one.
+func (w world) ask(ctx context.Context, due time.Time, inAMatch *sync.Map, results chan<- answer) {
+	given, err := w.allocate()
+	if status.Code(err) == codes.Unavailable { // the file is too far behind
+		results <- answer{due: due, took: time.Since(due), refused: true}
+		return
+	}
+	name := given.GetGameServerName()
+	if _, twice := inAMatch.LoadOrStore(name, true); err != nil || twice {
+		w.t.Errorf("an allocation got %q, %v (in a match already: %t)", name, err, twice)
+		results <- answer{took: -1}
+		return
+	}
+	results <- answer{due: due, took: time.Since(due)}
+	w.play(ctx, name)
+	inAMatch.Delete(name)
 }
 
 // play is the match on a game server: it lasts loadSession, and then the
