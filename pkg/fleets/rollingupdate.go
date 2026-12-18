@@ -72,9 +72,9 @@ func running(set *agonesv1.GameServerSet) int32 {
 // shrink returns new sizes for the sets of the rest that can give up
 // GameServers in this pass.
 //
-// Upstream: rollingUpdateRestFixedOnReadyRollingUpdateFix in
-// pkg/fleets/controller_rollingupdatefix.go, which is modelled on
-// reconcileOldReplicaSets in the Deployment controller of Kubernetes.
+// Upstream: rollingUpdateRest in pkg/fleets/controller.go, which is
+// modelled on reconcileOldReplicaSets in the Deployment controller of
+// Kubernetes.
 func shrink(fleet *agonesv1.Fleet, active *agonesv1.GameServerSet, rest []*agonesv1.GameServerSet) (sizes, error) {
 	unavailable, err := maxUnavailable(fleet)
 	if err != nil {
@@ -109,8 +109,7 @@ func missing(active *agonesv1.GameServerSet) int32 {
 // Reserved or Allocated, limit at most in all. Nobody can play on those, so
 // they go before any that work.
 //
-// Upstream: cleanupUnhealthyReplicasRollingUpdateFix in
-// pkg/fleets/controller_rollingupdatefix.go.
+// Upstream: cleanupUnhealthyReplicas in pkg/fleets/controller.go.
 func dropUnhealthy(rest []*agonesv1.GameServerSet, shrunk sizes, limit int32) {
 	for _, set := range rest {
 		healthy := set.Status.ReadyReplicas + set.Status.AllocatedReplicas + set.Status.ReservedReplicas
@@ -126,10 +125,11 @@ func dropUnhealthy(rest []*agonesv1.GameServerSet, shrunk sizes, limit int32) {
 // scaleDown lowers the rest by limit GameServers at most in all, one set
 // after the other.
 //
-// Upstream: the last loop of rollingUpdateRestFixedOnReadyRollingUpdateFix.
-// It stops at a set that holds more sessions than its size, which is not
-// at its size until they end. The Ready GameServers of the sets after it
-// then stay, and take new sessions, for as long as the old ones last.
+// Upstream: the last loop of rollingUpdateRest. Since Agones 1.63 it
+// passes over a set whose GameServers are all in sessions and more than
+// its size, and leaves that set at its size until the sessions end. Before,
+// it stopped there, and the Ready GameServers of the sets after it stayed,
+// taking new sessions, for as long as the old ones lasted.
 func scaleDown(rest []*agonesv1.GameServerSet, shrunk sizes, limit int32) {
 	for _, set := range rest {
 		size := shrunk.of(set)

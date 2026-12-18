@@ -12,6 +12,8 @@ package control
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ponyo877/scrim/pkg/queue"
@@ -32,10 +34,21 @@ func Self(e store.Event) []store.Key {
 	return []store.Key{e.Key}
 }
 
+// Later is what a Sync returns when it went well, but has to look at the
+// resource again after the time given, and nothing may change to make it:
+// a delay that the controller waits out. It is not a failure.
+//
+// Upstream: workerqueue.EnqueueAfter.
+type Later time.Duration
+
+func (l Later) Error() string {
+	return fmt.Sprintf("look again in %s", time.Duration(l))
+}
+
 // Loop looks at resources one at a time, whenever they may need attention.
 type Loop struct {
 	// Sync looks at one resource and does what it needs. An error means
-	// "try again later".
+	// "try again later", soon; Later asks for a time of its own.
 	Sync func(ctx context.Context, key store.Key) error
 	// All lists every resource the controller is responsible for.
 	All func() []store.Key
@@ -65,7 +78,19 @@ func (l Loop) Run(ctx context.Context, watches ...Watch) {
 		go l.follow(ctx, q, w)
 	}
 	go l.resync(ctx, q)
-	q.Run(ctx, l.Sync)
+	q.Run(ctx, l.sync(q))
+}
+
+// sync is Sync, which queues the resource again when Sync asks for Later.
+func (l Loop) sync(q *queue.Queue[store.Key]) func(context.Context, store.Key) error {
+	return func(ctx context.Context, key store.Key) error {
+		err := l.Sync(ctx, key)
+		if later, ok := errors.AsType[Later](err); ok {
+			q.AddAfter(key, time.Duration(later))
+			return nil
+		}
+		return err
+	}
 }
 
 // follow keeps one Watch feeding the queue until ctx is done. The store

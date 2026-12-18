@@ -3,6 +3,7 @@ package control
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -85,6 +86,7 @@ func (s *Stepper) Pending() []Step {
 
 // Run carries out one Step. A Sync that fails waits again, as it would
 // after a delay under Loop.Run; its error is returned for the test to see.
+// A Sync that asks for Later is done: here Resync stands in for its timer.
 func (s *Stepper) Run(ctx context.Context, step Step) error {
 	for _, loop := range s.loops {
 		if loop.name != step.Loop {
@@ -92,6 +94,9 @@ func (s *Stepper) Run(ctx context.Context, step Step) error {
 		}
 		delete(loop.waiting, step.Key)
 		err := loop.loop.Sync(ctx, step.Key)
+		if _, later := errors.AsType[Later](err); later {
+			return nil
+		}
 		if err != nil {
 			loop.waiting[step.Key] = true
 		}

@@ -7,6 +7,7 @@ import (
 
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 )
 
 // Webhook sends a review to the URL of a Webhook policy and returns the
@@ -19,13 +20,13 @@ import (
 //
 // Upstream: the HTTP half of applyWebhookPolicy, which posts the review as
 // JSON and takes any status but 200 for an error.
-type Webhook func(config *autoscalingv1.URLConfiguration, review *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error)
+type Webhook func(config *pluginsv1.URLConfiguration, review *autoscalingv1.FleetAutoscaleReview) (*autoscalingv1.FleetAutoscaleReview, error)
 
 // webhook lets an external service decide. A service that does not want to
 // scale leaves the Fleet at the size its spec asks for.
 //
 // Upstream: applyWebhookPolicy.
-func (p pass) webhook(config *autoscalingv1.URLConfiguration) (int32, bool, error) {
+func (p pass) webhook(config *pluginsv1.URLConfiguration) (int32, bool, error) {
 	if config == nil {
 		return 0, false, errors.New("webhookPolicy parameter must not be nil")
 	}
@@ -57,7 +58,7 @@ func (p pass) webhook(config *autoscalingv1.URLConfiguration) (int32, bool, erro
 //
 // Upstream: buildURLFromConfiguration. It also accepts a reference to a
 // Kubernetes Service, and there are no Services here.
-func checkTarget(config *autoscalingv1.URLConfiguration) error {
+func checkTarget(config *pluginsv1.URLConfiguration) error {
 	switch {
 	case config.URL != nil && config.Service != nil:
 		return errors.New("service and URL cannot be used simultaneously")

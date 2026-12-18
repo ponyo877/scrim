@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -31,7 +32,7 @@ func TestDesiredNeedsAPolicyItKnowsAndAFleet(t *testing.T) {
 			want:   wrongType,
 		},
 		"Wasm, whose feature gate is off by default": {
-			policy: autoscalingv1.FleetAutoscalerPolicy{Type: autoscalingv1.WasmPolicyType, Wasm: &autoscalingv1.WasmPolicy{}},
+			policy: autoscalingv1.FleetAutoscalerPolicy{Type: autoscalingv1.WasmPolicyType, Wasm: &pluginsv1.WasmPolicy{}},
 			want:   wrongType,
 		},
 		"no Fleet": {

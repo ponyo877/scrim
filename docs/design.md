@@ -3,7 +3,7 @@
 この文書は、scrim の作り方を定める。
 何を作り、何を作らないかは [企画書](planning.md) に書いた。
 
-互換の基準は Agones v1.62.0 である。
+互換の基準は Agones v1.63.0 である。
 本文で「本家」と書いたときは、このバージョンの Agones を指す。
 本家のファイルは、submodule として置いた `third_party/agones` からの相対パスで示す。
 
@@ -139,12 +139,12 @@ scrim は、何も検証しない実装を渡す。
 
 本家の型のメソッドは feature gate を参照する。
 本家の feature gate は、初期化しないとすべて無効として扱われる（`pkg/util/runtime/features.go` の `FeatureEnabled`）。
-scrim は起動時に `ParseFeatures("")` を呼び、v1.62.0 の既定値で固定する。
+scrim は起動時に `ParseFeatures("")` を呼び、v1.63.0 の既定値で固定する。
 利用者が gate を切り替える手段は用意しない。
 
 本家の既定値は、GameServer と Fleet の注釈 `agones.dev/sdk-version` に本家の版を書く。
 その版は本家のビルドが埋め込むもので、埋め込まなければ `dev` になる。
-scrim は同じ起動時の処理で v1.62.0 を入れる（`pkg/agones`）。
+scrim は同じ起動時の処理で v1.63.0 を入れる（`pkg/agones`）。
 
 `Validate()` だけでは足りない。
 本家の検証は、Kubernetes の API サーバが CRD のスキーマで先に検査を済ませていることを前提にしている。
@@ -635,7 +635,7 @@ scrim は、ノードを選ぶのと同時に、そのノードで実際に空�
 scrim には kubelet がないので、sidecar が起動してから `spec.health.initialDelaySeconds` が過ぎたときに始める。
 
 **コンテナを再起動しない**：ゲームコンテナが終了したら、終了コードに応じて Shutdown か Unhealthy にする。
-v1.62.0 の既定の設定（feature gate の SidecarContainers が有効）での本家の挙動に合わせている。
+v1.63.0 の既定の設定（feature gate の SidecarContainers が有効）での本家の挙動に合わせている。
 
 ## ノードの選択とポートの割り当て
 
@@ -848,18 +848,19 @@ sidecar は、Kubernetes の型ライブラリを含まない別のバイナリ�
 
 ### 提供する RPC
 
-v1.62.0 の SDK は 3 つのサービスからなる。
+v1.63.0 の SDK は 3 つのサービスからなる。
 
 | サービス | RPC | scrim での扱い |
 |---|---|---|
-| stable（`agones.dev.sdk.SDK`） | Ready、Allocate、Shutdown、Health、GetGameServer、WatchGameServer、SetLabel、SetAnnotation、Reserve | すべて実装する |
-| beta（`agones.dev.sdk.beta.SDK`） | GetCounter、UpdateCounter、GetList、UpdateList、AddListValue、RemoveListValue | すべて実装する |
-| alpha（`agones.dev.sdk.alpha.SDK`） | PlayerConnect などプレイヤー追跡の 7 つ | 本家の既定と同じく「有効になっていない」というエラーを返す |
+| stable（`agones.dev.sdk.SDK`） | Ready、Allocate、Shutdown、Health、GetGameServer、WatchGameServer、SetLabel、SetAnnotation、Reserve と、Counter と List の 6 つ（GetCounter、UpdateCounter、GetList、UpdateList、AddListValue、RemoveListValue） | すべて実装する |
+| beta（`agones.dev.sdk.beta.SDK`） | Counter と List の 6 つ | 本家と同じく、要求を stable の型に直して stable の RPC に渡し、答えを beta の型に戻す |
+| alpha（`agones.dev.sdk.alpha.SDK`） | なし | 本家と同じく、gRPC にだけ登録する。古い SDK がプレイヤー追跡の RPC を呼ぶと `Unimplemented` が返り、REST の `/alpha/...` は 404 になる |
 
-alpha のプレイヤー追跡は、本家でも既定で無効の機能である。
-本家はこの機能を v1.62.0 より後の main で削除している。
+Counter と List の RPC は、v1.62.0 までは beta にだけあり、v1.63.0 で stable に入った。
+beta は、v1.63.0 より前の SDK のために残っている。
+alpha にあったプレイヤー追跡は、本家でも既定で無効の機能で、v1.63.0 で削除された。
 
-Counter と List の RPC が失敗したときに返すエラーコードは、v1.62.0 の実装に合わせて `Unknown` にする。
+Counter と List の RPC が失敗したときに返すエラーコードは、v1.63.0 の実装に合わせて `Unknown` にする。
 
 ### ワイヤ互換の条件
 
@@ -987,7 +988,7 @@ ownerReference とラベルの付き方が本家と同じになる。
 
 GameServerSet の制御は、`spec.replicas` と実際の台数の差を埋める。
 
-- Unhealthy の GameServer と、Error になって一定時間たった GameServer は、消して作り直す。
+- Unhealthy の GameServer と、Error になって一定時間たった GameServer は、消して作り直す。Ready になる前に Unhealthy になったものは、待ってから作り直すことがある（下の「起動に失敗し続けるとき」）。
 - 足りなければ GameServer を作る。
 - 多ければ、消してよい GameServer を選んで Shutdown にする。Allocated と Reserved は消さない。
 
@@ -995,7 +996,7 @@ GameServerSet の制御は、`spec.replicas` と実際の台数の差を埋め�
 Packed では、ゲームサーバの少ないノードから空けていく。
 本家が Kubernetes の Node ごとに数えている台数は、GameServer の `status.nodeName` から計算する。
 Distributed では、作成時刻の古いものから消す。
-この順は v1.62.0 の実装と同じである。
+この順は v1.63.0 の実装と同じである。
 
 順序が同点のときは、名前の順で決める。
 Packed の比較も 2 か所で本家と違う。
@@ -1005,6 +1006,24 @@ Packed の比較も 2 か所で本家と違う。
 
 status は、その回の処理で作ったり消したりした後の GameServer を数えて書く。
 処理が途中で失敗しても書く。
+
+### 起動に失敗し続けるとき
+
+Ready になる前に Unhealthy になった GameServer は、すぐには作り直さないことがある。
+起動するたびに落ちるイメージを、作っては消す繰り返しにしないためである。
+v1.63.0 で本家に入った仕組みを移植した（`pkg/gameserversets/backoff.go`）。
+scrim はコンテナを再起動しないので、起動の失敗はそのまま Unhealthy になる。
+このため、この仕組みは本家より多くの場面で効く。
+
+- 最初の失敗と、その後 10 秒以内の失敗は、すぐに作り直す。
+- それより後の失敗は、10 秒待ってから作り直す。待ちは失敗のたびに倍になり、5 分で止まる。倍にするのは、今の待ちの長さのあいだに 1 回までである。
+- 待っている GameServer は、動いているものとして数える。台数を減らすときは、動いているものより先に消す。
+- 前の失敗の時点で Ready、Reserved、Allocated のどれでもなかった GameServer が、そのどれかになるか、新しい失敗が 10 分なければ、待ちをやめる。
+
+失敗した時刻は、GameServer の制御が注釈 `agones.dev/unhealthy-before-ready-at` に書く。
+待ちの長さはメモリにだけ持つので、コントロールプレーンを起動し直すと、どの GameServerSet も待ちなしから始まる。
+本家も同じである。
+待ちが明けても GameServer には何の変化もないので、GameServerSet の制御は、明ける時刻にもう一度見に来るよう制御ループに頼む（`control.Later`）。
 
 ### Fleet の制御
 
@@ -1018,15 +1037,17 @@ Fleet の制御は、現在の定義に合う GameServerSet を「現行」、�
 `maxSurge` と `maxUnavailable` の既定は、本家と同じ 25% である。
 どちらの戦略でも、旧世代に残っている Allocated の GameServer は消さず、その分だけ現行の台数を控える。
 
-RollingUpdate の計算は、v1.62.0 の既定の実装（`pkg/fleets/controller.go` と `controller_rollingupdatefix.go`）を移植した。
-性質テストが見つけた次の 3 点は、v1.62.0 の既定の挙動と違う。
+RollingUpdate の計算は、v1.63.0 の既定の実装（`pkg/fleets/controller.go`）を移植した。
+v1.62.0 までは、この実装の一部が `controller_rollingupdatefix.go` にあった。
+性質テストが見つけた次の 3 点は、v1.63.0 の既定の挙動と違う。
 
 - 旧世代の台数は、`spec.replicas` と実際の台数の大きいほうで数える。台数に達していない旧世代があっても、Fleet 全体は `maxSurge` を超えない。
 - Fleet が台数を超えているとき、現行の台数は増やさないが、減らしもしない。更新の途中で Fleet を小さくしても、新しい版の GameServer は残る。
 - 自分の台数以上の対戦を抱えた旧世代は、済んだものとして 0 台にする。その対戦が終わるまで、後ろの旧世代を待たせることはない。
 
 前の 2 つは、本家が Alpha の feature gate（`RollingUpdateSurge`）の下で入れた修正と同じである。
-3 つ目は、本家の main で直っている。
+3 つ目は、v1.63.0 で本家も半分だけ同じになった。
+本家も後ろの旧世代を待たせなくなったが、その旧世代は 1 段減らした台数のまま、対戦が終わるまで残る。
 gate のほかの部分（`maxSurge` を Allocated の分だけ上乗せする計算）は取り込んでいない。
 
 「最低限保つ Ready の台数」は、その時点の Ready の台数から計算する。
@@ -1100,7 +1121,7 @@ GameServer を選ぶ処理は、1 件ずつ直列に行う。
 
 条件に合う GameServer がなかったときは、本家の既定と同じ応答を返す（HTTP では 429）。
 手順 5 の書き込みが競合したときは、手順 3 からやり直す。
-やり直しを使い切ったときは、v1.62.0 の実装と同じくエラーを返す。
+やり直しを使い切ったときは、v1.63.0 の実装と同じくエラーを返す。
 
 ### 要求を諦める時点
 
@@ -1805,7 +1826,7 @@ CI（`.github/workflows/ci.yml`）は、その手前の最後の検査である�
 | build | 配布する 4 つのプラットフォーム向けのバイナリと、2 つのアーキテクチャ向けの sidecar イメージがビルドできること |
 | quick-start | README のクイックスタートが、そのコミットのバイナリと sidecar イメージで、実際のコンテナを使って通ること。Fleet を適用し、2 台が Ready になり、1 台を割り当て、その 1 台がプレイヤーのパケットに応える |
 | agones-sdks | 本家が SDK ごとに走らせる適合テスト用のクライアントが、書き換えずに、scrim のゲームサーバとして最後まで通ること（Go、REST と WebSocket、Python、C#、Node.js、Rust の同期と非同期、C++） |
-| agones-diff | kind の上の Agones v1.62.0 と scrim に同じ GameServer、割り当て、Fleet の操作を行い、答えと結果が同じになること |
+| agones-diff | kind の上の Agones v1.63.0 と scrim に同じ GameServer、割り当て、Fleet の操作を行い、答えと結果が同じになること |
 | test | Linux の amd64、Linux の arm64、macOS で、全テストが競合検出つき、毎回違う順序で通ること。Linux では、飛ばされたテストがないこと |
 | coverage | テストが文の 79% 以上を通ること |
 | properties | 性質テストとモデルテストが、それぞれ 1,000 回の試行で通ること |
@@ -1930,12 +1951,12 @@ WebSocket のクライアントは、つないだ直後に送られてくる Gam
 相手はローカルモードの SDK サーバで、REST のクライアントが最後に呼ぶ Shutdown の後も動き続けるので、WebSocket のクライアントには Shutdown の GameServer が届く。
 scrim では Shutdown でゲームサーバが終わるので、1 つのコンテナで WebSocket のクライアントを先に走らせ、つなぐ前に GameServer を Reserved にしておく（`build/conformance/rest.sh`）。
 
-**実物の Agones との差分テスト**：同じ操作を、kind の上の Agones v1.62.0 と scrim に行い、答えを比べる（`build/ci/agones-diff.sh`、`test/agones-diff`）。
+**実物の Agones との差分テスト**：同じ操作を、kind の上の Agones v1.63.0 と scrim に行い、答えを比べる（`build/ci/agones-diff.sh`、`test/agones-diff`）。
 Agones は `install.yaml` のまま入れ、割り当てサービスだけ TLS を切って REST で呼ぶ（`build/ci/agones-kind.sh`）。
 CI のジョブ agones-diff で毎回走る。
 操作は次の 2 つである。
 
-- GameServer を 4 台作り、13 通りの割り当ての要求を送り、その後の GameServer を見る。要求には、ラベルや Counter と List による選択、優先順位、Counter と List の操作、何も当てはまらない場合、誤った要求を含む。
+- GameServer を 4 台作り、12 通りの割り当ての要求を送り、その後の GameServer を見る。要求には、ラベルや Counter と List による選択、優先順位、Counter と List の操作、何も当てはまらない場合、誤った要求を含む。
 - Fleet を作り、2 台を割り当て、割り当て済みより少なく縮め、広げ、テンプレートを変える。
 
 比べるのは、割り当ての答え（HTTP の状態コードと本文）と、各段階の GameServer、GameServerSet、Fleet である。
@@ -1945,12 +1966,15 @@ scrim だけが持つ注釈（`scrim/` で始まるもの）と、本家の CRD 
 Fleet の各段階は、40 秒変わらなくなってから読む。
 本家の Fleet の制御は、前の段階の変化を聞き逃すと、informer の再同期（30 秒ごと）まで次に進まないためである。
 
-ラベルの値が規則に合わない割り当ての要求は、比べる対象から外している。
+検証で拒まれる割り当ての要求（ラベルの値が規則に合わないもの、存在しない Counter の操作、`wasm` を持つもの）は、比べる対象から外している。
 本家は HTTP 500 を返し、scrim は 400（gRPC の InvalidArgument）を返す。
+存在しない Counter の操作は、v1.62.0 までは検証を通り、両方とも GameServer を割り当てて警告だけを残していたので、比べる対象に入れていた。
+v1.63.0 から検証で拒まれるようになり、外した。
+scrim がこれらを拒むことは、`pkg/gameserverallocations` の単体テストで確かめる。
 
 「Fleet の制御」に書いた本家との違いのうち 3 つ目が、テンプレートを変えた後の GameServerSet に出る。
 自分の台数以上の対戦を抱えた旧世代を、scrim は 0 台にする。
-本家は 1 段だけ減らし、台数と実際の数が合わないので、対戦が終わるまでその台数のまま待つ。
+本家は 1 段だけ減らし、対戦が終わるまでその台数のまま残す。
 比べる前に、本家の答えのこの点だけを scrim の答え方に直している（スクリプトの `done_on_purpose`）。
 
 **障害注入**：わざと壊して、その後を確かめる（`pkg/controlplane/fault_test.go`）。

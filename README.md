@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <strong>Game server hosting on plain Docker hosts, compatible with Agones v1.62.0.</strong><br>
+  <strong>Game server hosting on plain Docker hosts, compatible with Agones v1.63.0.</strong><br>
   One binary hosts, scales and allocates dedicated game servers, with the SDKs,<br>
   manifests and Allocation API of Agones. There is no cluster to operate.
 </p>
@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://github.com/ponyo877/scrim/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ponyo877/scrim/ci.yml?branch=main&label=CI" alt="CI"></a>
   <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/ponyo877/scrim" alt="Go version"></a>
-  <a href="https://github.com/agones-dev/agones/releases/tag/v1.62.0"><img src="https://img.shields.io/badge/compatible%20with-Agones%20v1.62.0-7C3AED" alt="Compatible with Agones v1.62.0"></a>
+  <a href="https://github.com/agones-dev/agones/releases/tag/v1.63.0"><img src="https://img.shields.io/badge/compatible%20with-Agones%20v1.63.0-7C3AED" alt="Compatible with Agones v1.63.0"></a>
   <a href="#project-status"><img src="https://img.shields.io/badge/platform-linux%20%7C%20macOS-555" alt="Platforms: Linux and macOS"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
 </p>
@@ -170,7 +170,7 @@ In another terminal, apply the sample Fleet of Agones and take a game server
 from it, as a matchmaker would:
 
 ```sh
-examples=https://raw.githubusercontent.com/agones-dev/agones/v1.62.0/examples/simple-game-server
+examples=https://raw.githubusercontent.com/agones-dev/agones/v1.63.0/examples/simple-game-server
 curl -fsSL $examples/fleet.yaml | ./scrim apply -f -
 ./scrim get gameservers
 ./scrim allocate --fleet simple-game-server
@@ -244,7 +244,7 @@ agent through a unix socket, so the host's own firewall is not in the way.
 
 ## Compatibility with Agones
 
-Compatibility is pinned to **Agones v1.62.0**, with its feature gates at
+Compatibility is pinned to **Agones v1.63.0**, with its feature gates at
 their defaults. scrim takes on its Stable and Beta features, apart from
 those the table below leaves out, and none of those that are Alpha or Dev.
 scrim uses the Agones API types and their own defaulting and validation as
@@ -268,7 +268,7 @@ REST and WebSocket, Python, C#, Node.js, Rust and C++. CI builds them from
 the Agones source, unchanged, and runs each as a scrim game server until it
 shuts itself down.
 
-CI also installs Agones v1.62.0 in a kind cluster, makes the same game
+CI also installs Agones v1.63.0 in a kind cluster, makes the same game
 servers, allocations and Fleet changes there and on scrim, and compares
 what the two answer and store, field by field. Only what cannot be the same
 is left out before the comparison: addresses, ports, node names, times, the

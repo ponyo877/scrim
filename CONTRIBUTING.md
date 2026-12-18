@@ -10,7 +10,7 @@ welcome, in English or in Japanese.
 - **Something larger** is better talked over in an issue first. The scope is
   small on purpose, and [docs/planning.md](docs/planning.md) lists what was
   left out and why.
-- **Compatibility is pinned to Agones v1.62.0.** Where scrim does what
+- **Compatibility is pinned to Agones v1.63.0.** Where scrim does what
   Agones does, it should do it the same way. A difference that is not
   written down in [docs/design.md](docs/design.md) is a bug worth reporting.
   A move to a newer release of Agones starts from the issue that the

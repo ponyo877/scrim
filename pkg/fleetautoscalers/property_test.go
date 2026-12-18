@@ -10,6 +10,7 @@ import (
 
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	admregv1 "k8s.io/api/admissionregistration/v1"
@@ -242,7 +243,7 @@ var (
 
 	// webhookTargets are the ways a Webhook policy can say, or fail to
 	// say, where its review goes.
-	webhookTargets = []*autoscalingv1.URLConfiguration{
+	webhookTargets = []*pluginsv1.URLConfiguration{
 		{}, {URL: &missingURL}, {URL: &badURL}, {URL: &goodURL},
 		{Service: &admregv1.ServiceReference{Name: "scaler"}},
 		{URL: &goodURL, Service: &admregv1.ServiceReference{Name: "scaler"}},

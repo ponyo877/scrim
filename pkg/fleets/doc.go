@@ -10,7 +10,7 @@
 // The functions in those files only look at their arguments. controller.go
 // reads the store and carries out what Plan decided.
 //
-// Upstream counterparts, both in pkg/fleets: controller.go (syncFleet and
-// the functions it calls) and controller_rollingupdatefix.go. The alpha
-// RollingUpdateSurge feature in controller_rollingupdatesurge.go is left out.
+// Upstream counterpart: controller.go in pkg/fleets (syncFleet and the
+// functions it calls). The alpha RollingUpdateSurge feature in
+// controller_rollingupdatesurge.go is left out.
 package fleets

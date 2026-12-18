@@ -17,7 +17,7 @@ import (
 
 // Version is the release of Agones that scrim is compatible with: the
 // version of the module in go.mod.
-const Version = "1.62.0"
+const Version = "1.63.0"
 
 // Setup makes the Agones code behave as in that release.
 //

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"agones.dev/agones/pkg/sdk"
-	sdkbeta "agones.dev/agones/pkg/sdk/beta"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -24,7 +23,7 @@ import (
 // pending and what the sidecar shows is its own prediction.
 func TestWhateverAGameServerAsksTheSidecarShowsCountersAndListsInOrder(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
-		b := betaFor(&sdk.GameServer{
+		b := sidecarFor(&sdk.GameServer{
 			ObjectMeta: &sdk.GameServer_ObjectMeta{ResourceVersion: "1"},
 			Status: &sdk.GameServer_Status{
 				Counters: map[string]*sdk.GameServer_Status_CounterStatus{"players": {Count: 2, Capacity: 10}},
@@ -35,30 +34,30 @@ func TestWhateverAGameServerAsksTheSidecarShowsCountersAndListsInOrder(t *testin
 
 		t.Repeat(map[string]func(*rapid.T){
 			"UpdateCounter": func(t *rapid.T) {
-				_, _ = b.UpdateCounter(ctx, &sdkbeta.UpdateCounterRequest{CounterUpdateRequest: aCounterUpdate(t)})
+				_, _ = b.UpdateCounter(ctx, &sdk.UpdateCounterRequest{CounterUpdateRequest: aCounterUpdate(t)})
 			},
 			"UpdateList": func(t *rapid.T) {
 				_, _ = b.UpdateList(ctx, aListUpdate(t))
 			},
 			"AddListValue": func(t *rapid.T) {
-				_, _ = b.AddListValue(ctx, &sdkbeta.AddListValueRequest{Name: aListName(t), Value: aValue(t)})
+				_, _ = b.AddListValue(ctx, &sdk.AddListValueRequest{Name: aListName(t), Value: aValue(t)})
 			},
 			"RemoveListValue": func(t *rapid.T) {
-				_, _ = b.RemoveListValue(ctx, &sdkbeta.RemoveListValueRequest{Name: aListName(t), Value: aValue(t)})
+				_, _ = b.RemoveListValue(ctx, &sdk.RemoveListValueRequest{Name: aListName(t), Value: aValue(t)})
 			},
 			"a request with nothing in it": func(*rapid.T) {
-				_, _ = b.UpdateCounter(ctx, &sdkbeta.UpdateCounterRequest{})
-				_, _ = b.UpdateList(ctx, &sdkbeta.UpdateListRequest{})
-				_, _ = b.GetCounter(ctx, &sdkbeta.GetCounterRequest{})
-				_, _ = b.GetList(ctx, &sdkbeta.GetListRequest{})
+				_, _ = b.UpdateCounter(ctx, &sdk.UpdateCounterRequest{})
+				_, _ = b.UpdateList(ctx, &sdk.UpdateListRequest{})
+				_, _ = b.GetCounter(ctx, &sdk.GetCounterRequest{})
+				_, _ = b.GetList(ctx, &sdk.GetListRequest{})
 			},
 			"": func(t *rapid.T) {
-				players, err := b.GetCounter(ctx, &sdkbeta.GetCounterRequest{Name: "players"})
+				players, err := b.GetCounter(ctx, &sdk.GetCounterRequest{Name: "players"})
 				require.NoError(t, err)
 				require.True(t, 0 <= players.GetCount() && players.GetCount() <= players.GetCapacity(),
 					"players: count %d, capacity %d", players.GetCount(), players.GetCapacity())
 
-				rooms, err := b.GetList(ctx, &sdkbeta.GetListRequest{Name: "rooms"})
+				rooms, err := b.GetList(ctx, &sdk.GetListRequest{Name: "rooms"})
 				require.NoError(t, err)
 				require.True(t, 0 <= rooms.GetCapacity() && rooms.GetCapacity() <= 1000, "rooms: capacity %d", rooms.GetCapacity())
 				require.LessOrEqual(t, int64(len(rooms.GetValues())), rooms.GetCapacity(), "rooms: %v", rooms.GetValues())
@@ -85,8 +84,8 @@ func maybe(t *rapid.T, label string) *wrapperspb.Int64Value {
 	return nil
 }
 
-func aCounterUpdate(t *rapid.T) *sdkbeta.CounterUpdateRequest {
-	return &sdkbeta.CounterUpdateRequest{
+func aCounterUpdate(t *rapid.T) *sdk.CounterUpdateRequest {
+	return &sdk.CounterUpdateRequest{
 		Name:      rapid.SampledFrom([]string{"players", "players", "nobody", ""}).Draw(t, "counter"),
 		Count:     maybe(t, "count"),
 		Capacity:  maybe(t, "capacity"),
@@ -102,10 +101,10 @@ func aValue(t *rapid.T) string {
 	return rapid.SampledFrom([]string{"a", "b", "c", "d", "e", ""}).Draw(t, "value")
 }
 
-func aListUpdate(t *rapid.T) *sdkbeta.UpdateListRequest {
-	req := &sdkbeta.UpdateListRequest{}
+func aListUpdate(t *rapid.T) *sdk.UpdateListRequest {
+	req := &sdk.UpdateListRequest{}
 	if rapid.Bool().Draw(t, "names a list") {
-		req.List = &sdkbeta.List{
+		req.List = &sdk.List{
 			Name:     aListName(t),
 			Capacity: aNumber(t, "capacity"),
 			Values:   rapid.SliceOfN(rapid.Custom(aValue), 0, 5).Draw(t, "values"),

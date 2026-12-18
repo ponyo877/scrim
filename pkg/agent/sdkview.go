@@ -7,8 +7,7 @@ import (
 )
 
 // sdkView returns gs in the shape the SDK hands to game servers.
-// Ported from convert in upstream's pkg/sdkserver/sdk.go, minus the
-// PlayerTracking part, which is an alpha feature we do not have.
+// Ported from convert in upstream's pkg/sdkserver/sdk.go.
 func sdkView(gs *agonesv1.GameServer) *sdk.GameServer {
 	health := gs.Spec.Health
 	view := &sdk.GameServer{

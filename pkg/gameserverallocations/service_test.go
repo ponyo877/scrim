@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/wrapperspb"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	scrimv1 "github.com/ponyo877/scrim/pkg/apis/scrim/v1"
@@ -103,6 +104,27 @@ func (s *site) allocated() (taken int) {
 		}
 	}
 	return taken
+}
+
+// Since Agones 1.63, these two are refused before anything is looked for.
+// Before, an action that did not exist allocated a GameServer and only
+// warned, and a request for Wasm was taken without its wasm.
+func TestARequestThatFailsValidationTakesNoGameServer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSite(t, 1)
+		refused := map[string]*pb.AllocationRequest{
+			`Unsupported value: "Multiply"`: {Namespace: namespace, Counters: map[string]*pb.CounterAction{
+				"rooms": {Action: wrapperspb.String("Multiply"), Amount: wrapperspb.Int64(1)},
+			}},
+			"feature WasmAllocation must be enabled": {Namespace: namespace, Wasm: &pb.WasmPolicy{Function: "allocate"}},
+		}
+		for why, request := range refused {
+			_, err := s.Allocate(context.Background(), request)
+			assert.Equal(t, codes.InvalidArgument, status.Code(err), why)
+			assert.ErrorContains(t, err, why)
+		}
+		assert.Zero(t, s.allocated())
+	})
 }
 
 func TestARequestWhoseCallerHasGoneTakesNoGameServer(t *testing.T) {

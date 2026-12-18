@@ -272,9 +272,3 @@ func TestHealthCountsMissedPeriods(t *testing.T) {
 	h.touch(start.Add(12 * time.Second))
 	assert.Equal(t, int32(0), h.check(start.Add(13*time.Second), period), "any ping starts the count again")
 }
-
-func TestAlphaAnswersLikeUpstreamWithTheGateOff(t *testing.T) {
-	_, err := alpha{}.GetPlayerCount(context.Background(), nil)
-	assert.EqualError(t, err, "PlayerTracking not enabled")
-	assert.Equal(t, codes.Unknown, status.Code(err))
-}

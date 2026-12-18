@@ -9,7 +9,7 @@ set -euo pipefail
 
 # A Kubernetes of the minor version Agones tests its release with
 # (build/includes/kind.mk).
-kind create cluster --name agones --image kindest/node:v1.35.5 --wait 5m
+kind create cluster --name agones --image kindest/node:v1.36.4 --wait 5m
 kubectl create namespace agones-system
 kubectl apply --server-side -f third_party/agones/install/yaml/install.yaml
 kubectl -n agones-system set env deployment/agones-allocator DISABLE_MTLS=true DISABLE_TLS=true
