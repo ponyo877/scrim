@@ -2,7 +2,7 @@
 # and test/sdk/websocket-watch), unchanged. Agones runs them one after the
 # other against one SDK server; rest.sh says in which order they run here,
 # and why.
-FROM golang:1.27.3 AS build
+FROM golang:1.27.4 AS build
 ARG agones=third_party/agones
 WORKDIR /agones
 COPY ${agones}/go.mod ${agones}/go.sum ./

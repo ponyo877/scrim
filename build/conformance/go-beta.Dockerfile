@@ -1,6 +1,6 @@
 # The Go SDK's conformance client of Agones for the deprecated Beta calls
 # (test/sdk/go/beta), unchanged. Agones runs it as GO_SDK_BETA=true.
-FROM golang:1.27.3 AS build
+FROM golang:1.27.4 AS build
 ARG agones=third_party/agones
 WORKDIR /agones
 COPY ${agones}/go.mod ${agones}/go.sum ./
