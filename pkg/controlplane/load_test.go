@@ -84,7 +84,9 @@ const (
 // A disk that stands still for longer than a second makes the control plane
 // refuse allocations instead (see Service.Patience). A refused allocation
 // got nothing, so it counts as having missed the target, and one refused
-// during a standstill is set aside like the slow ones.
+// during a standstill is set aside like the slow ones. So is one refused
+// before the next save has ended: until then the file still lacks what was
+// decided during the standstill.
 func TestLoad(t *testing.T) {
 	if os.Getenv("SCRIM_LOAD") == "" {
 		t.Skip("set SCRIM_LOAD=1 to run the load test")
@@ -155,16 +157,26 @@ func TestLoadSetsAsideWhatADiskThatStoodStillHeldUp(t *testing.T) {
 // fall behind: for a second and a half in every four. The allocations due
 // in the last half of that are refused, and the measurement has to say
 // nothing about the control plane all the same.
+//
+// The save after a standstill takes 40ms, which is no standstill itself.
+// Until it ends the file lacks what was decided during the standstill, so
+// refusals go on, and those are the disk's doing too.
 func TestLoadSetsAsideWhatARefusalOwesToADiskThatStoodStill(t *testing.T) {
 	if os.Getenv("SCRIM_LOAD") == "" {
 		t.Skip("set SCRIM_LOAD=1 to run the load test")
 	}
 	began := time.Now()
+	stood := false // saves come one at a time
 	standsStill := func() error {
-		const every, still = 4 * time.Second, 1500 * time.Millisecond
-		if into := time.Since(began) % every; into < still {
+		const every, still, catchUp = 4 * time.Second, 1500 * time.Millisecond, 40 * time.Millisecond
+		into := time.Since(began) % every
+		switch {
+		case into < still:
 			time.Sleep(still - into)
+		case stood:
+			time.Sleep(catchUp)
 		}
+		stood = into < still
 		return nil
 	}
 
@@ -223,6 +235,21 @@ func TestAnAllocationMeetsTheStandstillItWasUnderWayDuring(t *testing.T) {
 	save, hold := seen.longest()
 	assert.Equal(t, 300*time.Millisecond, save)
 	assert.Zero(t, hold)
+}
+
+func TestARefusalIsOwedToAStandstillUntilTheNextSaveHasEnded(t *testing.T) {
+	seen := &outside{}
+	seen.saved(2 * time.Second) // the disk stood still until now
+	time.Sleep(10 * time.Millisecond)
+	due := time.Now()
+	time.Sleep(10 * time.Millisecond)
+	seen.saved(time.Millisecond) // and the file has caught up
+	caughtUp := time.Now()
+	seen.saved(time.Millisecond)
+
+	assert.True(t, seen.met(answer{due: due, took: time.Millisecond, refused: true}))
+	assert.False(t, seen.met(answer{due: due, took: time.Millisecond}), "a slow answer is not owed to it")
+	assert.False(t, seen.met(answer{due: caughtUp, took: time.Millisecond, refused: true}), "nor is a later refusal")
 }
 
 // measureLoad makes one measurement of that many seconds, on a control
@@ -332,6 +359,11 @@ type outside struct {
 	slowestSave time.Duration
 	longestHold time.Duration
 	standstills []stretch
+	// stalled is when the last save began, if it stood still, and catchUps
+	// go from there to the end of the save after it: refusals until then
+	// are owed to the standstill.
+	stalled  time.Time
+	catchUps []stretch
 }
 
 // stretch is a stretch of time.
@@ -342,7 +374,14 @@ func (o *outside) saved(took time.Duration) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.slowestSave = max(o.slowestSave, took)
-	o.stoodStill(took)
+	now := time.Now()
+	if !o.stalled.IsZero() {
+		o.catchUps = append(o.catchUps, stretch{from: o.stalled, to: now})
+		o.stalled = time.Time{}
+	}
+	if o.stoodStill(took) {
+		o.stalled = now.Add(-took)
+	}
 }
 
 // held is told how long the test was kept from running until just now.
@@ -354,12 +393,15 @@ func (o *outside) held(late time.Duration) {
 }
 
 // stoodStill keeps the stretch that has just ended, if it was long enough
-// to make an allocation miss the target. Called with the lock held.
-func (o *outside) stoodStill(took time.Duration) {
-	if took >= loadTarget/2 {
-		now := time.Now()
-		o.standstills = append(o.standstills, stretch{from: now.Add(-took), to: now})
+// to make an allocation miss the target, and reports whether it was. Called
+// with the lock held.
+func (o *outside) stoodStill(took time.Duration) bool {
+	if took < loadTarget/2 {
+		return false
 	}
+	now := time.Now()
+	o.standstills = append(o.standstills, stretch{from: now.Add(-took), to: now})
+	return true
 }
 
 // forget starts over: what the disk did before the measurement began is
@@ -368,6 +410,7 @@ func (o *outside) forget() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.slowestSave, o.longestHold, o.standstills = 0, 0, nil
+	o.stalled, o.catchUps = time.Time{}, nil
 }
 
 // longest returns how long the slowest save took, and the longest that the
@@ -378,13 +421,16 @@ func (o *outside) longest() (save, hold time.Duration) {
 	return o.slowestSave, o.longestHold
 }
 
-// met reports whether an allocation was under way during a standstill.
+// met reports whether an allocation was under way during a standstill, or
+// was refused before the file had caught up after one.
 func (o *outside) met(a answer) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return slices.ContainsFunc(o.standstills, func(s stretch) bool {
+	during := func(s stretch) bool {
 		return a.due.Before(s.to) && s.from.Before(a.due.Add(a.took))
-	})
+	}
+	return slices.ContainsFunc(o.standstills, during) ||
+		a.refused && slices.ContainsFunc(o.catchUps, during)
 }
 
 // watch notes how long the test itself is kept from running, until stop is
