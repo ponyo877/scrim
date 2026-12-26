@@ -11,10 +11,10 @@ require (
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/stretchr/testify v1.12.1
 	github.com/tmc/grpc-websocket-proxy v0.0.0-20220101234140-673ab2c3ae75
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
-	k8s.io/api v0.36.7
-	k8s.io/apimachinery v0.36.7
+	k8s.io/api v0.36.8
+	k8s.io/apimachinery v0.36.8
 	modernc.org/sqlite v1.64.0
 	pgregory.net/rapid v1.3.0
 	sigs.k8s.io/yaml v1.6.0
